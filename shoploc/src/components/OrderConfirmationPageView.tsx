@@ -92,8 +92,9 @@ export function OrderConfirmationPageView({
   const [isDownloading, setIsDownloading] = React.useState(false);
   const [downloadError, setDownloadError] = React.useState<string | null>(null);
 
-  // Loyalty points credited
+  // Loyalty points credited / debited
   const [loyaltyPointsEarned, setLoyaltyPointsEarned] = React.useState<number | null>(null);
+  const [loyaltyPointsDebited, setLoyaltyPointsDebited] = React.useState<number | null>(null);
   const [currentLoyaltyBalance, setCurrentLoyaltyBalance] = React.useState<number | null>(null);
   const [loadingLoyalty, setLoadingLoyalty] = React.useState(false);
 
@@ -230,11 +231,21 @@ export function OrderConfirmationPageView({
         const effectiveBalance = typeof res.balance === 'number' ? res.balance : (res.points ?? 0);
         setCurrentLoyaltyBalance(effectiveBalance);
 
-        const match = res.transactions?.find(
+        const earnMatch = res.transactions?.find(
           (t) => t.transactionReference === order.orderReference
         );
-        if (match) {
-          setLoyaltyPointsEarned(match.points);
+        const redeemMatch = res.transactions?.find(
+          (t) => t.transactionReference === `${order.orderReference}-GIFT`
+        );
+        if (earnMatch) {
+          setLoyaltyPointsEarned(earnMatch.points);
+        }
+        if (redeemMatch) {
+          setLoyaltyPointsDebited(redeemMatch.points);
+        }
+        const expectsGiftDebit = (order.totalPointsCost ?? 0) > 0;
+        const expectsEarn = order.totalAmount > 0;
+        if ((!expectsGiftDebit || redeemMatch) && (!expectsEarn || earnMatch)) {
           setLoadingLoyalty(false);
           return;
         }
@@ -410,6 +421,37 @@ export function OrderConfirmationPageView({
         {/* 2. Financial breakdown of the transaction */}
         <CardContent className="p-6 space-y-4">
           {/* Loyalty points credited*/}
+          {loyaltyPointsDebited !== null && loyaltyPointsDebited > 0 && (
+            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-4 shadow-2xs">
+              <div className="flex items-center gap-3">
+                <div className="size-10 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0">
+                  <Sparkles className="size-5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <span className="text-xs font-bold text-emerald-950 dark:text-emerald-300 block">
+                    Points fidélité débités pour vos cadeaux
+                  </span>
+                  <span className="text-[11px] text-muted-foreground block">
+                    Débit définitif enregistré sur votre compte fidélité
+                  </span>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <span className="font-mono text-lg sm:text-xl font-extrabold text-emerald-600 dark:text-emerald-400 block">
+                  -{loyaltyPointsDebited.toFixed(1)} pts
+                </span>
+                {currentLoyaltyBalance !== null && (
+                  <span className="text-[11px] text-muted-foreground block">
+                    Nouveau solde :{' '}
+                    <strong className="font-mono text-foreground">
+                      {currentLoyaltyBalance.toFixed(1)} pts
+                    </strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {loyaltyPointsEarned !== null && loyaltyPointsEarned > 0 ? (
             <div className="p-4 rounded-xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-500/30 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
@@ -464,11 +506,13 @@ export function OrderConfirmationPageView({
                 <div className="flex justify-between text-muted-foreground">
                   <span>Mode de règlement</span>
                   <span className="font-semibold text-foreground">
-                    {settlementInfo.settlementMode === 'WALLET'
-                      ? '100% Portefeuille ShopLoc'
-                      : settlementInfo.settlementMode === 'MIXED'
-                        ? 'Mixte (Portefeuille + Carte Bancaire)'
-                        : 'Carte Bancaire'}
+                    {settlementInfo.settlementMode === 'POINTS'
+                      ? '100% Points fidélité'
+                      : settlementInfo.settlementMode === 'WALLET'
+                        ? '100% Portefeuille ShopLoc'
+                        : settlementInfo.settlementMode === 'MIXED'
+                          ? 'Mixte (Portefeuille + Carte Bancaire)'
+                          : 'Carte Bancaire'}
                   </span>
                 </div>
 
