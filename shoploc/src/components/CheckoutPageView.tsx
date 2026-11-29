@@ -25,6 +25,8 @@ import {
   ShieldCheck,
   RefreshCw,
   Clock,
+  Gift,
+  Coins,
 } from 'lucide-react';
 
 type SettlementMode = 'EUROS' | 'WALLET' | 'MIXED';
@@ -120,6 +122,8 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
   }, [mounted, orderReference, token, user?.id]);
 
   const totalAmount = order?.totalAmount ?? 0;
+  const totalPointsCost = order?.totalPointsCost ?? 0;
+  const isGiftOnlyOrder = totalAmount === 0 && totalPointsCost > 0;
   const currentWalletBalance = walletBalance ?? 0;
 
   // 100% wallet payment is possible if wallet balance covers entire total
@@ -162,6 +166,38 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
     setPaymentError(null);
     if (mode === 'MIXED' && customWalletPart === null) {
       setCustomWalletPart(defaultWalletPart);
+    }
+  };
+
+  // Finalize 100% gift order (0.00 EUR, points only)
+  const handleGiftOnlyConfirmation = async () => {
+    if (!order) return;
+    setIsProcessingPayment(true);
+    setPaymentError(null);
+
+    try {
+      await updateOrderStatus(order.uid, 'PAID', token || undefined);
+      clear();
+
+      sessionStorage.setItem(
+        `order_settlement_${order.orderReference}`,
+        JSON.stringify({
+          settlementMode: 'POINTS',
+          walletPaid: 0,
+          eurosPaid: 0,
+          totalAmount: 0,
+          pointsUsed: totalPointsCost,
+        })
+      );
+
+      window.location.href = ROUTES.orderConfirmation.detail(order.uid);
+    } catch (err: unknown) {
+      setPaymentError(
+        err instanceof Error
+          ? err.message
+          : 'Erreur lors de la confirmation de votre commande cadeau'
+      );
+      setIsProcessingPayment(false);
     }
   };
 
@@ -394,298 +430,357 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
         </div>
       )}
 
-      {/* Payment method selection */}
-      <Card className="border-border shadow-xs">
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base font-semibold flex items-center gap-2">
-              <CreditCard className="size-4 text-primary" />
-              <span>Choix du mode de règlement</span>
-            </CardTitle>
-            <div className="text-right">
-              <span className="text-xs text-muted-foreground block">Total commande</span>
-              <span className="text-lg font-extrabold font-mono text-foreground">
-                {totalAmount.toFixed(2)} €
-              </span>
-            </div>
-          </div>
-          <CardDescription className="text-xs">
-            Sélectionnez votre moyen de paiement pour régler vos achats.
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Mode 1: Credit Card (100% CB) */}
-            <button
-              type="button"
-              onClick={() => handleSelectMode('EUROS')}
-              className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                settlementMode === 'EUROS'
-                  ? 'border-primary bg-primary/10 shadow-xs ring-1 ring-primary'
-                  : 'border-border hover:bg-muted/50'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1.5">
-                <CreditCard className="size-4 text-primary" />
-                <Badge variant="outline" className="text-[10px]">
-                  CB
-                </Badge>
-              </div>
-              <div className="font-semibold text-xs text-foreground">Carte Bancaire</div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">
-                100% ({totalAmount.toFixed(2)} €)
-              </div>
-            </button>
-
-            {/* Mode 2: ShopLoc Digital Wallet (100% Portefeuille) */}
-            <button
-              type="button"
-              onClick={() => canUseWallet && handleSelectMode('WALLET')}
-              disabled={!canUseWallet}
-              className={`p-3.5 rounded-xl border text-left transition-all ${
-                settlementMode === 'WALLET'
-                  ? 'border-emerald-500 bg-emerald-500/10 shadow-xs ring-1 ring-emerald-500'
-                  : 'border-border hover:bg-muted/50'
-              } ${!canUseWallet ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-            >
-              <div className="flex items-center justify-between mb-1.5">
-                <Wallet className="size-4 text-emerald-600 dark:text-emerald-400" />
-                <Badge
-                  variant="outline"
-                  className="text-[10px] font-mono border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                >
-                  {loadingWallet ? '...' : `${currentWalletBalance.toFixed(2)} €`}
-                </Badge>
-              </div>
-              <div className="font-semibold text-xs text-foreground">Portefeuille ShopLoc</div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">
-                {canUseWallet
-                  ? `100% (${totalAmount.toFixed(2)} €)`
-                  : 'Solde insuffisant pour 100%'}
-              </div>
-            </button>
-
-            {/* Mode 3: Mixed (Portefeuille + Carte Bancaire) */}
-            <button
-              type="button"
-              onClick={() => canUseMixed && handleSelectMode('MIXED')}
-              disabled={!canUseMixed}
-              className={`p-3.5 rounded-xl border text-left transition-all ${
-                settlementMode === 'MIXED'
-                  ? 'border-indigo-500 bg-indigo-500/10 shadow-xs ring-1 ring-indigo-500'
-                  : 'border-border hover:bg-muted/50'
-              } ${!canUseMixed ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-            >
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400">
-                  <Wallet className="size-3.5" />
-                  <span className="text-[10px] font-bold">+</span>
-                  <CreditCard className="size-3.5" />
-                </div>
-                <Badge
-                  variant="outline"
-                  className="text-[10px] border-indigo-500/30 text-indigo-600 dark:text-indigo-400"
-                >
-                  MIXTE
-                </Badge>
-              </div>
-              <div className="font-semibold text-xs text-foreground">Mixte (Portefeuille + CB)</div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">
-                {canUseMixed ? 'Répartir avec curseur' : 'Solde portefeuille vide'}
-              </div>
-            </button>
-          </div>
-
-          {/* Wallet insufficient balance alert with quick reload link */}
-          {walletBalance !== null && !canUseWallet && !canUseMixed && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-muted/40 border border-border/40 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <Wallet className="size-3.5 text-muted-foreground shrink-0" />
-                <span>
-                  Solde portefeuille insuffisant ({currentWalletBalance.toFixed(2)} € disponibles
-                  pour une commande de {totalAmount.toFixed(2)} €).
-                </span>
-              </span>
-              <a
-                href={ROUTES.wallet.path}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-primary hover:underline shrink-0"
-              >
-                Recharger mon portefeuille →
-              </a>
-            </div>
-          )}
-
-          {/* Interactive slider for mixed mode */}
-          {settlementMode === 'MIXED' && (
-            <div className="p-4 bg-muted/40 rounded-xl space-y-3 border border-border/60">
-              <div className="flex justify-between items-center text-xs">
-                <Label
-                  htmlFor="wallet-slider"
-                  className="font-semibold flex items-center gap-1.5 text-foreground"
-                >
-                  <Wallet className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Répartition du paiement mixte</span>
-                </Label>
-                <span className="text-[11px] text-muted-foreground font-mono">
-                  Solde disponible :{' '}
-                  <strong className="text-foreground">{currentWalletBalance.toFixed(2)} €</strong>
+      {/* 0.00 EUR Gift-only confirmation OR Standard Payment method selection */}
+      {isGiftOnlyOrder ? (
+        <Card className="border-amber-500/30 shadow-xs">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base font-semibold flex items-center gap-2">
+                <Gift className="size-4 text-amber-500" />
+                <span>Confirmation de commande cadeau</span>
+              </CardTitle>
+              <div className="text-right">
+                <span className="text-xs text-muted-foreground block">Total commande</span>
+                <span className="text-lg font-extrabold font-mono text-foreground">0.00 €</span>
+                <span className="text-xs font-bold text-amber-600 dark:text-amber-400 font-mono block">
+                  {totalPointsCost} pts
                 </span>
               </div>
-
-              {/* 2 pills displaying live breakdown */}
-              <div className="grid grid-cols-2 gap-3 text-center">
-                <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                  <div className="text-[11px] text-muted-foreground flex items-center justify-center gap-1">
-                    <Wallet className="size-3 text-emerald-600 dark:text-emerald-400" />
-                    <span>Débit Portefeuille</span>
-                  </div>
-                  <div className="font-mono font-bold text-base text-emerald-600 dark:text-emerald-400 mt-0.5">
-                    {walletPart.toFixed(2)} €
-                  </div>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20">
-                  <div className="text-[11px] text-muted-foreground flex items-center justify-center gap-1">
-                    <CreditCard className="size-3 text-primary" />
-                    <span>Reste Carte Bancaire</span>
-                  </div>
-                  <div className="font-mono font-bold text-base text-primary mt-0.5">
-                    {cardPart.toFixed(2)} €
-                  </div>
-                </div>
-              </div>
-
-              {/* Interactive slider */}
-              <div className="space-y-1.5 pt-1">
-                <input
-                  id="wallet-slider"
-                  type="range"
-                  min="0.10"
-                  max={maxWalletDebit.toFixed(2)}
-                  step="0.10"
-                  value={walletPart}
-                  onChange={(e) => setCustomWalletPart(Number(e.target.value))}
-                  className="w-full accent-emerald-600 cursor-pointer"
-                />
-                <div className="flex justify-between text-[11px] text-muted-foreground font-mono">
-                  <span>0.10 €</span>
-                  <span className="text-xs text-foreground font-medium">
-                    Glissez le curseur pour ajuster
-                  </span>
-                  <span>{maxWalletDebit.toFixed(2)} € max</span>
-                </div>
-              </div>
             </div>
-          )}
-
-          {/* Breakdown summary */}
-          <div className="p-3.5 bg-muted/50 rounded-xl text-xs space-y-2 border border-border/50">
-            <div className="flex justify-between text-muted-foreground">
-              <span>Montant total commande</span>
-              <span className="font-mono font-semibold text-foreground">
-                {totalAmount.toFixed(2)} €
-              </span>
-            </div>
-
-            {settlementMode === 'WALLET' && (
-              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
-                <span>
-                  Débit intégral du portefeuille (solde restant :{' '}
-                  {Math.max(0, currentWalletBalance - totalAmount).toFixed(2)} €)
-                </span>
-                <span className="font-mono">-{totalAmount.toFixed(2)} €</span>
-              </div>
-            )}
-
-            {settlementMode === 'MIXED' && (
-              <>
-                <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
-                  <span>Part débitée du portefeuille ShopLoc (automatique)</span>
-                  <span className="font-mono">-{walletPart.toFixed(2)} €</span>
-                </div>
-                <div className="flex justify-between text-indigo-600 dark:text-indigo-400 font-medium">
-                  <span>Part restante à régler par Carte Bancaire</span>
-                  <span className="font-mono">{cardPart.toFixed(2)} €</span>
-                </div>
-              </>
-            )}
-
-            <div className="flex justify-between font-bold text-sm text-foreground pt-2 border-t border-border">
-              <span>
-                {settlementMode === 'WALLET'
-                  ? 'Montant à débiter'
-                  : 'Montant à régler par Carte Bancaire'}
-              </span>
-              <span className="font-mono text-primary">
-                {settlementMode === 'WALLET'
-                  ? `${totalAmount.toFixed(2)} €`
-                  : `${cardPart.toFixed(2)} €`}
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Payment execution */}
-      {settlementMode === 'WALLET' ? (
-        <Card className="border-emerald-500/40 bg-emerald-500/5 shadow-xs">
-          <CardHeader className="pb-3 text-center">
-            <div className="size-12 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-1">
-              <Wallet className="size-6" />
-            </div>
-            <CardTitle className="text-base font-bold">
-              Règlement par Portefeuille ShopLoc
-            </CardTitle>
             <CardDescription className="text-xs">
-              Votre commande de {totalAmount.toFixed(2)} € sera débitée de votre porte-monnaie
-              virtuel.
-              <span className="block mt-1 text-muted-foreground">
-                Solde actuel :{' '}
-                <strong className="font-mono">{currentWalletBalance.toFixed(2)} €</strong> → Nouveau
-                solde :{' '}
-                <strong className="font-mono text-emerald-600 dark:text-emerald-400">
-                  {Math.max(0, currentWalletBalance - totalAmount).toFixed(2)} €
-                </strong>
-              </span>
+              Aucun règlement en euros requis (RG002). Vos points réservés seront débités dès
+              confirmation.
             </CardDescription>
           </CardHeader>
-          <CardFooter className="pt-2 flex flex-col gap-2">
+          <CardContent className="space-y-4">
+            <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-between text-xs">
+              <span className="flex items-center gap-2 font-medium text-amber-900 dark:text-amber-300">
+                <Coins className="size-4 text-amber-500 shrink-0" />
+                <span>Points fidélité à débiter</span>
+              </span>
+              <span className="font-mono font-bold text-amber-700 dark:text-amber-300">
+                {totalPointsCost} pts
+              </span>
+            </div>
             <Button
-              size="lg"
-              onClick={handleWalletPayment}
-              disabled={isProcessingPayment || !canUseWallet}
-              className="w-full gap-2 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+              type="button"
+              onClick={handleGiftOnlyConfirmation}
+              disabled={isProcessingPayment}
+              className="w-full h-10 text-sm font-semibold gap-2 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
             >
-              {isProcessingPayment ? (
-                <>
-                  <RefreshCw className="size-4 animate-spin" />
-                  Débit du portefeuille en cours...
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="size-4" />
-                  Payer avec mon portefeuille ({totalAmount.toFixed(2)} €)
-                </>
-              )}
+              <Gift className="size-4" />
+              <span>
+                {isProcessingPayment
+                  ? 'Confirmation en cours...'
+                  : `Confirmer la commande cadeau (${totalPointsCost} pts)`}
+              </span>
             </Button>
-            <p className="text-[11px] text-muted-foreground text-center flex items-center justify-center gap-1">
-              <ShieldCheck className="size-3.5 text-emerald-500" />
-              Paiement instantané garanti et sécurisé sans frais
-            </p>
-          </CardFooter>
+          </CardContent>
         </Card>
       ) : (
-        <PaymentSimulatorCard
-          hidePresets={true}
-          hideReceipt={true}
-          hideReference={true}
-          initialAmount={cardPart.toFixed(2)}
-          initialReference={order.uid}
-          onPaymentSuccess={handlePaymentApproved}
-        />
+        <>
+          <Card className="border-border shadow-xs">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base font-semibold flex items-center gap-2">
+                  <CreditCard className="size-4 text-primary" />
+                  <span>Choix du mode de règlement</span>
+                </CardTitle>
+                <div className="text-right">
+                  <span className="text-xs text-muted-foreground block">Total commande</span>
+                  <span className="text-lg font-extrabold font-mono text-foreground">
+                    {totalAmount.toFixed(2)} €
+                  </span>
+                  {totalPointsCost > 0 && (
+                    <span className="text-xs font-bold text-amber-600 dark:text-amber-400 font-mono block">
+                      + {totalPointsCost} pts
+                    </span>
+                  )}
+                </div>
+              </div>
+              <CardDescription className="text-xs">
+                Sélectionnez votre moyen de paiement pour régler vos achats.
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Mode 1: Credit Card (100% CB) */}
+                <button
+                  type="button"
+                  onClick={() => handleSelectMode('EUROS')}
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    settlementMode === 'EUROS'
+                      ? 'border-primary bg-primary/10 shadow-xs ring-1 ring-primary'
+                      : 'border-border hover:bg-muted/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <CreditCard className="size-4 text-primary" />
+                    <Badge variant="outline" className="text-[10px]">
+                      CB
+                    </Badge>
+                  </div>
+                  <div className="font-semibold text-xs text-foreground">Carte Bancaire</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                    100% ({totalAmount.toFixed(2)} €)
+                  </div>
+                </button>
+
+                {/* Mode 2: ShopLoc Digital Wallet (100% Portefeuille) */}
+                <button
+                  type="button"
+                  onClick={() => canUseWallet && handleSelectMode('WALLET')}
+                  disabled={!canUseWallet}
+                  className={`p-3.5 rounded-xl border text-left transition-all ${
+                    settlementMode === 'WALLET'
+                      ? 'border-emerald-500 bg-emerald-500/10 shadow-xs ring-1 ring-emerald-500'
+                      : 'border-border hover:bg-muted/50'
+                  } ${!canUseWallet ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <Wallet className="size-4 text-emerald-600 dark:text-emerald-400" />
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] font-mono border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                    >
+                      {loadingWallet ? '...' : `${currentWalletBalance.toFixed(2)} €`}
+                    </Badge>
+                  </div>
+                  <div className="font-semibold text-xs text-foreground">Portefeuille ShopLoc</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                    {canUseWallet
+                      ? `100% (${totalAmount.toFixed(2)} €)`
+                      : 'Solde insuffisant pour 100%'}
+                  </div>
+                </button>
+
+                {/* Mode 3: Mixed (Portefeuille + Carte Bancaire) */}
+                <button
+                  type="button"
+                  onClick={() => canUseMixed && handleSelectMode('MIXED')}
+                  disabled={!canUseMixed}
+                  className={`p-3.5 rounded-xl border text-left transition-all ${
+                    settlementMode === 'MIXED'
+                      ? 'border-indigo-500 bg-indigo-500/10 shadow-xs ring-1 ring-indigo-500'
+                      : 'border-border hover:bg-muted/50'
+                  } ${!canUseMixed ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400">
+                      <Wallet className="size-3.5" />
+                      <span className="text-[10px] font-bold">+</span>
+                      <CreditCard className="size-3.5" />
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] border-indigo-500/30 text-indigo-600 dark:text-indigo-400"
+                    >
+                      MIXTE
+                    </Badge>
+                  </div>
+                  <div className="font-semibold text-xs text-foreground">
+                    Mixte (Portefeuille + CB)
+                  </div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                    {canUseMixed ? 'Répartir avec curseur' : 'Solde portefeuille vide'}
+                  </div>
+                </button>
+              </div>
+
+              {/* Wallet insufficient balance alert with quick reload link */}
+              {walletBalance !== null && !canUseWallet && !canUseMixed && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-muted/40 border border-border/40 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <Wallet className="size-3.5 text-muted-foreground shrink-0" />
+                    <span>
+                      Solde portefeuille insuffisant ({currentWalletBalance.toFixed(2)} €
+                      disponibles pour une commande de {totalAmount.toFixed(2)} €).
+                    </span>
+                  </span>
+                  <a
+                    href={ROUTES.wallet.path}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-primary hover:underline shrink-0"
+                  >
+                    Recharger mon portefeuille →
+                  </a>
+                </div>
+              )}
+
+              {/* Interactive slider for mixed mode */}
+              {settlementMode === 'MIXED' && (
+                <div className="p-4 bg-muted/40 rounded-xl space-y-3 border border-border/60">
+                  <div className="flex justify-between items-center text-xs">
+                    <Label
+                      htmlFor="wallet-slider"
+                      className="font-semibold flex items-center gap-1.5 text-foreground"
+                    >
+                      <Wallet className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Répartition du paiement mixte</span>
+                    </Label>
+                    <span className="text-[11px] text-muted-foreground font-mono">
+                      Solde disponible :{' '}
+                      <strong className="text-foreground">
+                        {currentWalletBalance.toFixed(2)} €
+                      </strong>
+                    </span>
+                  </div>
+
+                  {/* 2 pills displaying live breakdown */}
+                  <div className="grid grid-cols-2 gap-3 text-center">
+                    <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                      <div className="text-[11px] text-muted-foreground flex items-center justify-center gap-1">
+                        <Wallet className="size-3 text-emerald-600 dark:text-emerald-400" />
+                        <span>Débit Portefeuille</span>
+                      </div>
+                      <div className="font-mono font-bold text-base text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        {walletPart.toFixed(2)} €
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20">
+                      <div className="text-[11px] text-muted-foreground flex items-center justify-center gap-1">
+                        <CreditCard className="size-3 text-primary" />
+                        <span>Reste Carte Bancaire</span>
+                      </div>
+                      <div className="font-mono font-bold text-base text-primary mt-0.5">
+                        {cardPart.toFixed(2)} €
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Interactive slider */}
+                  <div className="space-y-1.5 pt-1">
+                    <input
+                      id="wallet-slider"
+                      type="range"
+                      min="0.10"
+                      max={maxWalletDebit.toFixed(2)}
+                      step="0.10"
+                      value={walletPart}
+                      onChange={(e) => setCustomWalletPart(Number(e.target.value))}
+                      className="w-full accent-emerald-600 cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[11px] text-muted-foreground font-mono">
+                      <span>0.10 €</span>
+                      <span className="text-xs text-foreground font-medium">
+                        Glissez le curseur pour ajuster
+                      </span>
+                      <span>{maxWalletDebit.toFixed(2)} € max</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Breakdown summary */}
+              <div className="p-3.5 bg-muted/50 rounded-xl text-xs space-y-2 border border-border/50">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Montant total commande</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {totalAmount.toFixed(2)} €
+                  </span>
+                </div>
+
+                {settlementMode === 'WALLET' && (
+                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                    <span>
+                      Débit intégral du portefeuille (solde restant :{' '}
+                      {Math.max(0, currentWalletBalance - totalAmount).toFixed(2)} €)
+                    </span>
+                    <span className="font-mono">-{totalAmount.toFixed(2)} €</span>
+                  </div>
+                )}
+
+                {settlementMode === 'MIXED' && (
+                  <>
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                      <span>Part débitée du portefeuille ShopLoc (automatique)</span>
+                      <span className="font-mono">-{walletPart.toFixed(2)} €</span>
+                    </div>
+                    <div className="flex justify-between text-indigo-600 dark:text-indigo-400 font-medium">
+                      <span>Part restante à régler par Carte Bancaire</span>
+                      <span className="font-mono">{cardPart.toFixed(2)} €</span>
+                    </div>
+                  </>
+                )}
+
+                <div className="flex justify-between font-bold text-sm text-foreground pt-2 border-t border-border">
+                  <span>
+                    {settlementMode === 'WALLET'
+                      ? 'Montant à débiter'
+                      : 'Montant à régler par Carte Bancaire'}
+                  </span>
+                  <span className="font-mono text-primary">
+                    {settlementMode === 'WALLET'
+                      ? `${totalAmount.toFixed(2)} €`
+                      : `${cardPart.toFixed(2)} €`}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Payment execution */}
+          {settlementMode === 'WALLET' ? (
+            <Card className="border-emerald-500/40 bg-emerald-500/5 shadow-xs">
+              <CardHeader className="pb-3 text-center">
+                <div className="size-12 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-1">
+                  <Wallet className="size-6" />
+                </div>
+                <CardTitle className="text-base font-bold">
+                  Règlement par Portefeuille ShopLoc
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Votre commande de {totalAmount.toFixed(2)} € sera débitée de votre porte-monnaie
+                  virtuel.
+                  <span className="block mt-1 text-muted-foreground">
+                    Solde actuel :{' '}
+                    <strong className="font-mono">{currentWalletBalance.toFixed(2)} €</strong> →
+                    Nouveau solde :{' '}
+                    <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                      {Math.max(0, currentWalletBalance - totalAmount).toFixed(2)} €
+                    </strong>
+                  </span>
+                </CardDescription>
+              </CardHeader>
+              <CardFooter className="pt-2 flex flex-col gap-2">
+                <Button
+                  size="lg"
+                  onClick={handleWalletPayment}
+                  disabled={isProcessingPayment || !canUseWallet}
+                  className="w-full gap-2 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                >
+                  {isProcessingPayment ? (
+                    <>
+                      <RefreshCw className="size-4 animate-spin" />
+                      Débit du portefeuille en cours...
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="size-4" />
+                      Payer avec mon portefeuille ({totalAmount.toFixed(2)} €)
+                    </>
+                  )}
+                </Button>
+                <p className="text-[11px] text-muted-foreground text-center flex items-center justify-center gap-1">
+                  <ShieldCheck className="size-3.5 text-emerald-500" />
+                  Paiement instantané garanti et sécurisé sans frais
+                </p>
+              </CardFooter>
+            </Card>
+          ) : (
+            <PaymentSimulatorCard
+              hidePresets={true}
+              hideReceipt={true}
+              hideReference={true}
+              initialAmount={cardPart.toFixed(2)}
+              initialReference={order.uid}
+              onPaymentSuccess={handlePaymentApproved}
+            />
+          )}
+        </>
       )}
     </div>
   );
