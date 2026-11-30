@@ -20,7 +20,7 @@ interface NotificationPreferenceDefinition {
 const EMAIL_NOTIFICATION_PREFERENCES: NotificationPreferenceDefinition[] = [
   {
     key: 'stockAlertsEnabled',
-    title: 'Alertes de stock critique & rupture',
+    title: 'Alertes de stock critique et rupture',
     description:
       "Recevoir un e-mail lorsqu'un produit passe sous son seuil d'alerte ou atteint 0 unité.",
     category: 'Inventaire',
