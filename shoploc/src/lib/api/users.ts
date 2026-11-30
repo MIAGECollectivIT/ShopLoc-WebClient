@@ -2,6 +2,7 @@ import type {
   UserRegistrationRequest,
   UserLoginRequest,
   UserResponse,
+  EmailNotificationPreferences,
   AuthResponse,
   UserRole,
   AdminUserUpdateRequest,
@@ -923,5 +924,64 @@ export async function updateCitizenCardEmailSetting(
     updatedBy: raw.updatedBy ? String(raw.updatedBy) : null,
     effectiveEmail: resolvedEmail,
     customized: resolvedCustomized,
+  };
+}
+
+export async function getNotificationPreferences(
+  authToken?: string
+): Promise<EmailNotificationPreferences> {
+  const endpoint = getUsersApiEndpoint('/v1/users/me/notification-preferences');
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (res.status === 401) {
+    throw new Error('Authentification requise pour consulter vos préférences.');
+  }
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => null);
+    throw new Error(
+      errorBody?.message || `Impossible de charger les préférences (HTTP ${res.status})`
+    );
+  }
+
+  const raw = (await res.json()) as Record<string, unknown>;
+  return {
+    stockAlertsEnabled: raw.stockAlertsEnabled !== false,
+  };
+}
+
+export async function updateNotificationPreferences(
+  payload: Partial<EmailNotificationPreferences>,
+  authToken?: string
+): Promise<EmailNotificationPreferences> {
+  const endpoint = getUsersApiEndpoint('/v1/users/me/notification-preferences');
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (res.status === 401) {
+    throw new Error('Authentification requise pour modifier vos préférences.');
+  }
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => null);
+    throw new Error(errorBody?.message || `Erreur lors de la mise à jour (HTTP ${res.status})`);
+  }
+
+  const raw = (await res.json()) as Record<string, unknown>;
+  return {
+    stockAlertsEnabled: raw.stockAlertsEnabled !== false,
   };
 }

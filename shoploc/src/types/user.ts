@@ -29,6 +29,11 @@ export interface UserResponse {
   createdAt: string;
   updatedAt: string;
   storesCount?: number;
+  stockAlertsEnabled?: boolean;
+}
+
+export interface EmailNotificationPreferences {
+  stockAlertsEnabled: boolean;
 }
 
 export interface AdminUserUpdateRequest {
