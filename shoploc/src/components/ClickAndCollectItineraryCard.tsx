@@ -1,14 +1,7 @@
 import * as React from 'react';
 import type { OptimizeItineraryResponse, TransportMode } from '@/types/itinerary';
 import { optimizeStoreItinerary, optimizeOrderItinerary } from '@/lib/api';
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
-} from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { AddressAutocompleteInput } from '@/components/AddressAutocompleteInput';
 import {
@@ -146,10 +139,6 @@ export function ClickAndCollectItineraryCard({
               <Navigation className="size-5 text-primary shrink-0" />
               <span>Tournée Click & Collect optimisée</span>
             </CardTitle>
-            <CardDescription className="text-xs">
-              Chemin le plus direct ordonné selon les créneaux d'ouverture et vos retraits (SLE-31,
-              SLE-32).
-            </CardDescription>
           </div>
 
           {/* Mode Selector */}
