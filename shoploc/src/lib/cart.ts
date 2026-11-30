@@ -1,4 +1,10 @@
-import type { CartItem, StoreCartGroup, CartSummary, AddToCartPayload } from '@/types/cart';
+import type {
+  CartItem,
+  CartItemType,
+  StoreCartGroup,
+  CartSummary,
+  AddToCartPayload,
+} from '@/types/cart';
 
 export const CART_STORAGE_KEY = 'shoploc_cart';
 export const CART_UPDATED_EVENT = 'shoploc-cart-updated';
@@ -19,8 +25,10 @@ function readLocalStorage(): CartItem[] {
       (item): item is CartItem =>
         typeof item === 'object' &&
         item !== null &&
-        typeof item.productId === 'number' &&
-        typeof item.storeId === 'number' &&
+        typeof item.productUid === 'string' &&
+        item.productUid.length > 0 &&
+        typeof item.storeUid === 'string' &&
+        item.storeUid.length > 0 &&
         typeof item.name === 'string' &&
         typeof item.price === 'number' &&
         typeof item.quantity === 'number' &&
@@ -123,8 +131,12 @@ export function addToCart(payload: AddToCartPayload): {
     return { success: false, message: 'Cet article est en rupture de stock.' };
   }
 
+  const payloadType: CartItemType = payload.itemType ?? 'PRODUCT';
   const existingIndex = current.findIndex(
-    (item) => item.productId === payload.productId && item.storeId === payload.storeId
+    (item) =>
+      item.productUid === payload.productUid &&
+      item.storeUid === payload.storeUid &&
+      (item.itemType ?? 'PRODUCT') === payloadType
   );
 
   let updatedItem: CartItem;
@@ -155,6 +167,8 @@ export function addToCart(payload: AddToCartPayload): {
       imageUrl: payload.imageUrl !== undefined ? payload.imageUrl : existing.imageUrl,
       storeName: payload.storeName || existing.storeName,
       storeUid: payload.storeUid || existing.storeUid,
+      itemType: payloadType,
+      pointsCost: payload.pointsCost ?? existing.pointsCost,
     };
     current[existingIndex] = updatedItem;
   } else {
@@ -164,8 +178,7 @@ export function addToCart(payload: AddToCartPayload): {
       finalQty = payload.maxStock;
     }
     updatedItem = {
-      productId: payload.productId,
-      storeId: payload.storeId,
+      productUid: payload.productUid,
       storeUid: payload.storeUid,
       storeName: payload.storeName || 'Boutique partenaire',
       name: payload.name,
@@ -173,6 +186,8 @@ export function addToCart(payload: AddToCartPayload): {
       imageUrl: payload.imageUrl,
       quantity: finalQty,
       maxStock: payload.maxStock,
+      itemType: payloadType,
+      pointsCost: payload.pointsCost,
     };
     current.push(updatedItem);
   }
@@ -185,15 +200,21 @@ export function addToCart(payload: AddToCartPayload): {
  * Met à jour la quantité d'un article existant.
  * Si quantity <= 0, l'article est supprimé.
  */
-export function updateCartQuantity(productId: number, storeId: number, quantity: number): void {
+export function updateCartQuantity(
+  productUid: string,
+  storeUid: string,
+  quantity: number,
+  itemType?: CartItemType
+): void {
   const current = getCartItems();
   if (quantity <= 0) {
-    removeFromCart(productId, storeId);
+    removeFromCart(productUid, storeUid, itemType);
     return;
   }
 
   const updated = current.map((item) => {
-    if (item.productId === productId && item.storeId === storeId) {
+    const typeMatch = itemType === undefined || (item.itemType ?? 'PRODUCT') === itemType;
+    if (item.productUid === productUid && item.storeUid === storeUid && typeMatch) {
       const maxStock = item.maxStock;
       const targetQuantity = maxStock !== undefined ? Math.min(quantity, maxStock) : quantity;
       return { ...item, quantity: targetQuantity };
@@ -207,20 +228,25 @@ export function updateCartQuantity(productId: number, storeId: number, quantity:
 /**
  * Supprime un article du panier.
  */
-export function removeFromCart(productId: number, storeId: number): void {
+export function removeFromCart(
+  productUid: string,
+  storeUid: string,
+  itemType?: CartItemType
+): void {
   const current = getCartItems();
-  const next = current.filter(
-    (item) => !(item.productId === productId && item.storeId === storeId)
-  );
+  const next = current.filter((item) => {
+    const typeMatch = itemType === undefined || (item.itemType ?? 'PRODUCT') === itemType;
+    return !(item.productUid === productUid && item.storeUid === storeUid && typeMatch);
+  });
   setCartItems(next);
 }
 
 /**
  * Supprime tous les articles d'un commerce spécifique.
  */
-export function clearStoreFromCart(storeId: number): void {
+export function clearStoreFromCart(storeUid: string): void {
   const current = getCartItems();
-  const next = current.filter((item) => item.storeId !== storeId);
+  const next = current.filter((item) => item.storeUid !== storeUid);
   setCartItems(next);
 }
 
@@ -235,24 +261,27 @@ export function clearCart(): void {
  * Regroupe les articles par commerce partenaire (partitionnement multi-commerces).
  */
 export function groupCartByStore(items: CartItem[]): StoreCartGroup[] {
-  const map = new Map<number, StoreCartGroup>();
+  const map = new Map<string, StoreCartGroup>();
 
   for (const item of items) {
-    let group = map.get(item.storeId);
+    let group = map.get(item.storeUid);
     if (!group) {
       group = {
-        storeId: item.storeId,
         storeUid: item.storeUid,
-        storeName: item.storeName || `Commerce #${item.storeId}`,
+        storeName: item.storeName || 'Boutique partenaire',
         items: [],
         subtotal: 0,
+        pointsSubtotal: 0,
         itemCount: 0,
       };
-      map.set(item.storeId, group);
+      map.set(item.storeUid, group);
     }
     group.items.push(item);
     group.itemCount += item.quantity;
     group.subtotal = Number((group.subtotal + item.price * item.quantity).toFixed(2));
+    if (item.itemType === 'GIFT' && typeof item.pointsCost === 'number') {
+      group.pointsSubtotal += item.pointsCost * item.quantity;
+    }
   }
 
   return Array.from(map.values());
@@ -265,10 +294,12 @@ export function getCartSummary(items: CartItem[]): CartSummary {
   const grouped = groupCartByStore(items);
   let totalItemCount = 0;
   let totalPrice = 0;
+  let totalPointsCost = 0;
 
   for (const group of grouped) {
     totalItemCount += group.itemCount;
     totalPrice = Number((totalPrice + group.subtotal).toFixed(2));
+    totalPointsCost += group.pointsSubtotal;
   }
 
   return {
@@ -276,6 +307,7 @@ export function getCartSummary(items: CartItem[]): CartSummary {
     groupedByStore: grouped,
     totalItemCount,
     totalPrice,
+    totalPointsCost,
     storeCount: grouped.length,
   };
 }

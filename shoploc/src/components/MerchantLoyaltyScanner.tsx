@@ -2,24 +2,34 @@ import * as React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ClientCameraScanner } from '@/components/ClientCameraScanner';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ManualClientCodeForm } from '@/components/ManualClientCodeForm';
+
+const ClientCameraScanner = React.lazy(() =>
+  import('@/components/ClientCameraScanner').then((m) => ({
+    default: m.ClientCameraScanner,
+  }))
+);
 import { RecognizedCustomerCard } from '@/components/RecognizedCustomerCard';
 import { PhysicalCheckoutForm } from '@/components/PhysicalCheckoutForm';
 import { PhysicalSaleSuccessCard } from '@/components/PhysicalSaleSuccessCard';
+import { PhysicalGiftRedemptionView } from '@/components/PhysicalGiftRedemptionView';
+import { PhysicalGiftSuccessCard } from '@/components/PhysicalGiftSuccessCard';
 import { identifyCustomerByCardNumber } from '@/lib/api';
 import type { CustomerIdentificationResponse } from '@/types/user';
 import type { PhysicalSaleResponse } from '@/types/sales';
+import type { PhysicalGiftRedemptionResponse } from '@/types/gift';
 import { QrCode, Keyboard, Camera, AlertCircle, Sparkles, Store } from 'lucide-react';
 import { cn } from 'cn';
 
 export interface MerchantLoyaltyScannerProps {
-  storeId?: number | string;
+  storeUid: string;
   storeName?: string;
   className?: string;
 }
 
-type CashierStep = 'scan' | 'customer' | 'checkout' | 'success';
+type CashierStep =
+  'scan' | 'customer' | 'checkout' | 'success' | 'gift-redemption' | 'gift-success';
 
 /**
  * Main merchant cashier component.
@@ -30,7 +40,7 @@ type CashierStep = 'scan' | 'customer' | 'checkout' | 'success';
  * 4. Confirmation receipt displaying total amount and awarded loyalty points.
  */
 export function MerchantLoyaltyScanner({
-  storeId = 1,
+  storeUid,
   storeName,
   className,
 }: MerchantLoyaltyScannerProps) {
@@ -39,6 +49,8 @@ export function MerchantLoyaltyScanner({
     React.useState<CustomerIdentificationResponse | null>(null);
   const [cashierStep, setCashierStep] = React.useState<CashierStep>('scan');
   const [lastReceipt, setLastReceipt] = React.useState<PhysicalSaleResponse | null>(null);
+  const [lastGiftReceipt, setLastGiftReceipt] =
+    React.useState<PhysicalGiftRedemptionResponse | null>(null);
 
   const [isLoading, setIsLoading] = React.useState(false);
   const [apiError, setApiError] = React.useState<string | null>(null);
@@ -69,9 +81,19 @@ export function MerchantLoyaltyScanner({
     setCashierStep('checkout');
   };
 
+  const handleStartGiftRedemption = () => {
+    setLastGiftReceipt(null);
+    setCashierStep('gift-redemption');
+  };
+
   const handleCheckoutSuccess = (receipt: PhysicalSaleResponse) => {
     setLastReceipt(receipt);
     setCashierStep('success');
+  };
+
+  const handleGiftRedemptionSuccess = (receipt: PhysicalGiftRedemptionResponse) => {
+    setLastGiftReceipt(receipt);
+    setCashierStep('gift-success');
   };
 
   const handleNewSaleForCustomer = () => {
@@ -79,16 +101,52 @@ export function MerchantLoyaltyScanner({
     setCashierStep('checkout');
   };
 
+  const handleBackToCustomer = () => {
+    setLastGiftReceipt(null);
+    setCashierStep('customer');
+  };
+
   const handleReset = () => {
     setIdentifiedCustomer(null);
     setLastReceipt(null);
+    setLastGiftReceipt(null);
     setCashierStep('scan');
     setApiError(null);
     setIsLoading(false);
   };
 
   return (
-    <div className={cn('flex flex-col items-center gap-6 w-full max-w-2xl mx-auto', className)}>
+    <div
+      className={cn(
+        'flex flex-col items-center gap-6 w-full mx-auto',
+        cashierStep === 'gift-redemption' ? 'max-w-4xl' : 'max-w-2xl',
+        className
+      )}
+    >
+      {/* STEP 4b: Physical gift redemption confirmation receipt */}
+      {cashierStep === 'gift-success' && lastGiftReceipt && identifiedCustomer && (
+        <PhysicalGiftSuccessCard
+          receipt={lastGiftReceipt}
+          customer={identifiedCustomer}
+          storeName={storeName}
+          onNewOperation={handleBackToCustomer}
+          onReset={handleReset}
+          className="animate-in fade-in zoom-in-95 duration-200"
+        />
+      )}
+
+      {/* STEP 3b: Physical gift selection & redemption view */}
+      {cashierStep === 'gift-redemption' && identifiedCustomer && (
+        <PhysicalGiftRedemptionView
+          storeUid={storeUid}
+          storeName={storeName}
+          customer={identifiedCustomer}
+          onCancel={() => setCashierStep('customer')}
+          onSuccess={handleGiftRedemptionSuccess}
+          className="animate-in fade-in zoom-in-95 duration-200"
+        />
+      )}
+
       {/* STEP 4: Success confirmation receipt */}
       {cashierStep === 'success' && lastReceipt && identifiedCustomer && (
         <PhysicalSaleSuccessCard
@@ -104,7 +162,7 @@ export function MerchantLoyaltyScanner({
       {/* STEP 3: Physical checkout form with decimal validation & live points simulation */}
       {cashierStep === 'checkout' && identifiedCustomer && (
         <PhysicalCheckoutForm
-          storeId={storeId}
+          storeUid={storeUid}
           storeName={storeName}
           customer={identifiedCustomer}
           onCancel={() => setCashierStep('customer')}
@@ -119,6 +177,7 @@ export function MerchantLoyaltyScanner({
           customer={identifiedCustomer}
           onReset={handleReset}
           onStartCheckout={handleStartCheckout}
+          onStartGiftRedemption={handleStartGiftRedemption}
           className="animate-in fade-in zoom-in-95 duration-200"
         />
       )}
@@ -206,11 +265,13 @@ export function MerchantLoyaltyScanner({
 
             {/* Tab Viewport */}
             {activeTab === 'camera' ? (
-              <ClientCameraScanner
-                onScanSuccess={handleIdentifyCode}
-                isProcessing={isLoading}
-                className="w-full"
-              />
+              <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+                <ClientCameraScanner
+                  onScanSuccess={handleIdentifyCode}
+                  isProcessing={isLoading}
+                  className="w-full"
+                />
+              </React.Suspense>
             ) : (
               <ManualClientCodeForm
                 onSubmitCode={handleIdentifyCode}

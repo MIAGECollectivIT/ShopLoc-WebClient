@@ -1,14 +1,36 @@
 import * as React from 'react';
 import { useAuth } from '@/lib/auth';
 import type { Store } from '@/types/store';
-import { MerchantCatalogDashboard } from '@/components/MerchantCatalogDashboard';
-import { MerchantGiftsDashboard } from '@/components/MerchantGiftsDashboard';
-import { MerchantLoyaltyRateCard } from '@/components/MerchantLoyaltyRateCard';
-import { MerchantLoyaltyScanner } from '@/components/MerchantLoyaltyScanner';
-import { MerchantStoreProfileForm } from '@/components/MerchantStoreProfileForm';
 import { ClientProductCatalog } from '@/components/ClientProductCatalog';
 import { StoreLoyaltyBanner } from '@/components/StoreLoyaltyBanner';
 import { StoreClientGiftsCatalog } from '@/components/StoreClientGiftsCatalog';
+import { Skeleton } from '@/components/ui/skeleton';
+
+const MerchantCatalogDashboard = React.lazy(() =>
+  import('@/components/MerchantCatalogDashboard').then((m) => ({
+    default: m.MerchantCatalogDashboard,
+  }))
+);
+const MerchantGiftsDashboard = React.lazy(() =>
+  import('@/components/MerchantGiftsDashboard').then((m) => ({
+    default: m.MerchantGiftsDashboard,
+  }))
+);
+const MerchantLoyaltyRateCard = React.lazy(() =>
+  import('@/components/MerchantLoyaltyRateCard').then((m) => ({
+    default: m.MerchantLoyaltyRateCard,
+  }))
+);
+const MerchantLoyaltyScanner = React.lazy(() =>
+  import('@/components/MerchantLoyaltyScanner').then((m) => ({
+    default: m.MerchantLoyaltyScanner,
+  }))
+);
+const MerchantStoreProfileForm = React.lazy(() =>
+  import('@/components/MerchantStoreProfileForm').then((m) => ({
+    default: m.MerchantStoreProfileForm,
+  }))
+);
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ROUTES } from '@/config/routes';
@@ -25,6 +47,7 @@ import {
   Ban,
   AlertCircle,
   ShoppingBag,
+  Crown,
 } from 'lucide-react';
 
 interface StoreProductsViewProps {
@@ -38,7 +61,9 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   const [viewMode, setViewMode] = React.useState<
     'merchant' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'client'
   >('merchant');
-  const [clientActiveTab, setClientActiveTab] = React.useState<'products' | 'gifts'>('products');
+  const [clientActiveTab, setClientActiveTab] = React.useState<'products' | 'gifts' | 'vfp-gifts'>(
+    'products'
+  );
 
   React.useEffect(() => {
     setCurrentStore(store);
@@ -81,36 +106,12 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
     if (role === 'ADMIN') return true;
 
     if (role === 'MERCHANT') {
-      if (store.userId != null) {
-        // Compare numeric dbId from JWT claims with store.userId (Long/int in DB)
-        if (user.dbId != null && String(user.dbId) === String(store.userId)) {
-          return true;
-        }
-        // Fallback: compare public ID string in case store.userId was stored as UUID/string
-        if (user.id && String(user.id) === String(store.userId)) {
-          return true;
-        }
-      }
-      // Seed association: Suzanne Morel is linked to stores 1 & 2 in user_stores
-      if (
-        (user.email === 'suzanne.morel@shop-loc.fr' || user.dbId === 2) &&
-        (store.id === 1 ||
-          store.id === 2 ||
-          store.uid === '11111111-1111-1111-1111-111111111111' ||
-          store.uid === '22222222-2222-2222-2222-222222222222')
-      ) {
-        return true;
-      }
+      return Boolean(store.ownerUid && user.id && store.ownerUid === user.id);
     }
     return false;
-  }, [isAuthenticated, user, role, store.userId, store.id, store.uid]);
+  }, [isAuthenticated, user, role, store.ownerUid]);
 
-  const storeIdentifier: string | number = currentStore.uid || currentStore.id || '';
-  const numericStoreId: number =
-    typeof currentStore.id === 'number'
-      ? currentStore.id
-      : Number(currentStore.id) ||
-        (typeof store.id === 'number' ? store.id : Number(store.id) || 1);
+  const storeUid: string = currentStore.uid;
 
   if (!mounted || isLoading) {
     return (
@@ -123,10 +124,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
 
   const renderClientStorefront = () => (
     <div className="space-y-6">
-      <StoreLoyaltyBanner
-        storeId={numericStoreId}
-        onViewGifts={() => setClientActiveTab('gifts')}
-      />
+      <StoreLoyaltyBanner storeUid={storeUid} onViewGifts={() => setClientActiveTab('gifts')} />
 
       {/* Client view mode switcher (Products vs Gifts) */}
       <div className="flex items-center gap-1.5 p-1 bg-muted/60 rounded-xl border border-border/80 w-fit">
@@ -155,12 +153,35 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
           <Gift className="size-3.5 text-primary" />
           <span>Cadeaux Fidélité</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setClientActiveTab('vfp-gifts')}
+          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+            clientActiveTab === 'vfp-gifts'
+              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold shadow-xs border border-amber-500/30'
+              : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+          }`}
+        >
+          <Crown className="size-3.5 text-amber-600 dark:text-amber-400" />
+          <span>Privilèges VFP</span>
+        </button>
       </div>
 
       {clientActiveTab === 'products' ? (
-        <ClientProductCatalog storeId={storeIdentifier} storeName={currentStore.name} />
+        <ClientProductCatalog storeUid={storeUid} storeName={currentStore.name} />
+      ) : clientActiveTab === 'vfp-gifts' ? (
+        <StoreClientGiftsCatalog
+          storeUid={storeUid}
+          storeName={currentStore.name}
+          catalogMode="vfp"
+        />
       ) : (
-        <StoreClientGiftsCatalog storeId={numericStoreId} storeName={currentStore.name} />
+        <StoreClientGiftsCatalog
+          storeUid={storeUid}
+          storeName={currentStore.name}
+          catalogMode="standard"
+        />
       )}
     </div>
   );
@@ -222,7 +243,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
 
             {store.status !== 'REVOKED' && (
               <a
-                href={ROUTES.storeScan(storeIdentifier)}
+                href={ROUTES.storeScan(storeUid)}
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-colors"
               >
                 <QrCode className="size-3.5" />
@@ -317,28 +338,30 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
       </div>
 
       {/* Render selected view */}
-      {viewMode === 'merchant' && (
-        <MerchantCatalogDashboard storeId={storeIdentifier} storeName={store.name} />
-      )}
+      <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+        {viewMode === 'merchant' && (
+          <MerchantCatalogDashboard storeUid={storeUid} storeName={store.name} />
+        )}
 
-      {viewMode === 'gifts' && (
-        <MerchantGiftsDashboard storeId={numericStoreId} storeName={store.name} />
-      )}
+        {viewMode === 'gifts' && (
+          <MerchantGiftsDashboard storeUid={storeUid} storeName={store.name} />
+        )}
 
-      {viewMode === 'loyalty' && (
-        <MerchantLoyaltyRateCard storeId={numericStoreId} storeName={currentStore.name} />
-      )}
+        {viewMode === 'loyalty' && (
+          <MerchantLoyaltyRateCard storeUid={storeUid} storeName={currentStore.name} />
+        )}
 
-      {viewMode === 'profile' && (
-        <MerchantStoreProfileForm
-          store={currentStore}
-          onStoreUpdated={(updated) => setCurrentStore((prev) => ({ ...prev, ...updated }))}
-        />
-      )}
+        {viewMode === 'profile' && (
+          <MerchantStoreProfileForm
+            store={currentStore}
+            onStoreUpdated={(updated) => setCurrentStore((prev) => ({ ...prev, ...updated }))}
+          />
+        )}
 
-      {viewMode === 'scan' && (
-        <MerchantLoyaltyScanner storeId={numericStoreId} storeName={currentStore.name} />
-      )}
+        {viewMode === 'scan' && (
+          <MerchantLoyaltyScanner storeUid={storeUid} storeName={currentStore.name} />
+        )}
+      </React.Suspense>
 
       {viewMode === 'client' && (
         <div className="space-y-6">

@@ -17,7 +17,6 @@ export interface UserLoginRequest {
 
 export interface UserResponse {
   id: string;
-  numericId?: number;
   email: string;
   role: UserRole;
   isLocked?: boolean;
@@ -29,6 +28,7 @@ export interface UserResponse {
   licensePlates?: string[];
   createdAt: string;
   updatedAt: string;
+  storesCount?: number;
 }
 
 export interface AdminUserUpdateRequest {
@@ -65,7 +65,6 @@ export interface AuthResponse {
 
 export interface AuthUser {
   id: string;
-  dbId?: number;
   email: string;
   role: UserRole;
   firstName?: string;

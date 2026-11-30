@@ -1,22 +1,8 @@
 import * as React from 'react';
-import type { Store as StoreType, StorePatchRequest } from '@/types/store';
+import type { Store as StoreType } from '@/types/store';
 import type { AdminPartnerSummary } from '@/types/partner';
-import type { UserResponse } from '@/types/user';
-import {
-  getStores,
-  revokeStore,
-  reactivateStore,
-  patchStore,
-  getAdminPartners,
-  addStoreToPartner,
-  getAdminUserById,
-} from '@/lib/api';
-import {
-  adminStoreEditSchema,
-  type AdminStoreEditFormValues,
-  STORE_CATEGORIES,
-  isValidRibOrIban,
-} from '@/lib/validation/store';
+import { getStores, revokeStore, getAdminPartners } from '@/lib/api';
+import { StoreForm } from '@/components/CreateStoreForm';
 import { ROUTES } from '@/config/routes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,13 +33,11 @@ import {
   X,
   RefreshCw,
   AlertCircle,
-  Clock,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Edit,
   User,
-  Loader2,
 } from 'lucide-react';
 
 interface AdminStoresTabProps {
@@ -108,75 +92,34 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
 
   // Reactivate Dialog State
   const [reactivatingStore, setReactivatingStore] = React.useState<StoreType | null>(null);
-  const [reactivateRib, setReactivateRib] = React.useState('');
-  const [reactivateRibError, setReactivateRibError] = React.useState<string | null>(null);
-  const [isSubmittingReactivate, setIsSubmittingReactivate] = React.useState(false);
 
   // Edit Store Dialog State
   const [editingStore, setEditingStore] = React.useState<StoreType | null>(null);
-  const [editFormData, setEditFormData] = React.useState<AdminStoreEditFormValues>({
-    name: '',
-    category: '',
-    url: '',
-    userId: undefined,
-  });
-  const [editFormErrors, setEditFormErrors] = React.useState<Record<string, string>>({});
-  const [isSubmittingEdit, setIsSubmittingEdit] = React.useState(false);
 
   // Partner merchants list (for owner resolution and reassignment)
   const [partners, setPartners] = React.useState<AdminPartnerSummary[]>([]);
 
-  // Inspect User Modal State
-  const [inspectingUserId, setInspectingUserId] = React.useState<string | number | null>(null);
-  const [inspectingUser, setInspectingUser] = React.useState<UserResponse | null>(null);
-  const [isLoadingUserDetails, setIsLoadingUserDetails] = React.useState(false);
-  const [userDetailError, setUserDetailError] = React.useState<string | null>(null);
-
-  // Load partners on mount
-  React.useEffect(() => {
-    async function loadPartners() {
-      try {
-        const data = await getAdminPartners('', 100);
-        setPartners(data);
-      } catch {
-        // Silently ignore
-      }
+  // Load partners on mount and refresh
+  const loadPartners = React.useCallback(async () => {
+    try {
+      const data = await getAdminPartners('', 100);
+      setPartners(data);
+    } catch {
+      // Silently ignore
     }
-    loadPartners();
   }, []);
 
+  React.useEffect(() => {
+    loadPartners();
+  }, [loadPartners]);
+
   const partnerMap = React.useMemo(() => {
-    const map = new Map<number, AdminPartnerSummary>();
+    const map = new Map<string, AdminPartnerSummary>();
     partners.forEach((p) => {
-      map.set(p.id, p);
+      map.set(p.publicId, p);
     });
     return map;
   }, [partners]);
-
-  const handleOpenUserDetail = async (userId: string | number) => {
-    setInspectingUserId(userId);
-    setIsLoadingUserDetails(true);
-    setUserDetailError(null);
-    setInspectingUser(null);
-    try {
-      const user = await getAdminUserById(String(userId));
-      setInspectingUser(user);
-    } catch (err: unknown) {
-      setUserDetailError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de récupérer les informations de cet utilisateur.'
-      );
-    } finally {
-      setIsLoadingUserDetails(false);
-    }
-  };
-
-  const getUserInitials = (firstName?: string, lastName?: string) => {
-    const f = firstName?.trim() ? firstName.trim()[0].toUpperCase() : '';
-    const l = lastName?.trim() ? lastName.trim()[0].toUpperCase() : '';
-    return f || l ? `${f}${l}` : 'U';
-  };
 
   // Debounce search input by 300ms
   React.useEffect(() => {
@@ -196,7 +139,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await getStores(true);
+      const [data] = await Promise.all([getStores(true), loadPartners()]);
       setStores(data);
     } catch (err: unknown) {
       setError(
@@ -205,7 +148,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [loadPartners]);
 
   React.useEffect(() => {
     if (initialStores.length === 0) {
@@ -254,9 +197,6 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
       if (statusFilter === 'REVOKED' && store.status !== 'REVOKED') {
         return false;
       }
-      if (statusFilter === 'ABSENT' && !store.isCurrentlyAbsent) {
-        return false;
-      }
 
       // Category filter
       if (categoryFilter !== 'ALL' && store.category !== categoryFilter) {
@@ -283,12 +223,12 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
   // Confirm Revocation
   const handleConfirmRevoke = async () => {
     if (!revokingStore) return;
-    const storeId = revokingStore.uid ?? revokingStore.id;
-    if (!storeId) return;
+    const storeUid = revokingStore.uid;
+    if (!storeUid) return;
 
     setIsSubmittingRevoke(true);
     try {
-      await revokeStore(storeId);
+      await revokeStore(storeUid);
       setActionSuccessMessage(
         `Le commerce "${revokingStore.name}" a été révoqué avec succès du programme d'animation.`
       );
@@ -301,112 +241,9 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
     }
   };
 
-  // Confirm Reactivation
-  const handleConfirmReactivate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reactivatingStore) return;
-    const storeId = reactivatingStore.uid ?? reactivatingStore.id;
-    if (!storeId) return;
-
-    const trimmedRib = reactivateRib.trim().toUpperCase();
-    if (!trimmedRib) {
-      setReactivateRibError('Le RIB ou IBAN est obligatoire pour réactiver le commerce.');
-      return;
-    }
-    if (!isValidRibOrIban(trimmedRib)) {
-      setReactivateRibError(
-        'Le format ou la clé algorithmique du RIB/IBAN est invalide (RIB français 23 car. ou IBAN valide).'
-      );
-      return;
-    }
-
-    setIsSubmittingReactivate(true);
-    setReactivateRibError(null);
-    try {
-      await reactivateStore(storeId, trimmedRib);
-      setActionSuccessMessage(
-        `Le commerce "${reactivatingStore.name}" a été réactivé avec succès avec son nouveau RIB.`
-      );
-      setReactivatingStore(null);
-      setReactivateRib('');
-      await fetchStores();
-    } catch (err: unknown) {
-      setReactivateRibError(
-        err instanceof Error ? err.message : 'Erreur lors de la réactivation du commerce.'
-      );
-    } finally {
-      setIsSubmittingReactivate(false);
-    }
-  };
-
   // Open Store Edit Dialog
   const handleOpenEdit = (store: StoreType) => {
     setEditingStore(store);
-    setEditFormData({
-      name: store.name || '',
-      category: store.category || '',
-      url: store.url || '',
-      userId: store.userId,
-    });
-    setEditFormErrors({});
-  };
-
-  // Submit Store Edit Form
-  const handleSubmitEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingStore) return;
-
-    const validationResult = adminStoreEditSchema.safeParse(editFormData);
-    if (!validationResult.success) {
-      const errors: Record<string, string> = {};
-      validationResult.error.issues.forEach((err) => {
-        if (err.path[0]) {
-          errors[err.path[0].toString()] = err.message;
-        }
-      });
-      setEditFormErrors(errors);
-      return;
-    }
-
-    const storeId = editingStore.uid ?? editingStore.id;
-    if (!storeId) return;
-
-    setIsSubmittingEdit(true);
-    setEditFormErrors({});
-    try {
-      const newUserId = validationResult.data.userId;
-      const patchPayload: StorePatchRequest = {
-        name: validationResult.data.name,
-        category: validationResult.data.category,
-        url: validationResult.data.url ? validationResult.data.url : undefined,
-        userId: newUserId,
-      };
-      await patchStore(storeId, patchPayload);
-
-      // If owner was changed and store has numeric ID, sync partner link
-      if (newUserId && newUserId !== editingStore.userId && editingStore.id) {
-        try {
-          await addStoreToPartner(newUserId, editingStore.id);
-        } catch {
-          // best-effort sync
-        }
-      }
-
-      setActionSuccessMessage(
-        `Le commerce "${validationResult.data.name}" a été mis à jour avec succès.`
-      );
-      setEditingStore(null);
-      await fetchStores();
-    } catch (err: unknown) {
-      setEditFormErrors({
-        root:
-          err instanceof Error
-            ? err.message
-            : 'Erreur lors de la mise à jour des informations du commerce.',
-      });
-    } finally {
-      setIsSubmittingEdit(false);
-    }
   };
 
   return (
@@ -466,7 +303,6 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
               <option value="ALL">Tous les statuts</option>
               <option value="ACTIVE">Actifs uniquement</option>
               <option value="REVOKED">Révoqués uniquement</option>
-              <option value="ABSENT">En congé / absence</option>
             </select>
           </div>
 
@@ -548,7 +384,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
               <tbody className="divide-y divide-border/60">
                 {paginatedStores.map((store) => (
                   <tr
-                    key={store.uid ?? store.id}
+                    key={store.uid}
                     className={`hover:bg-muted/40 transition-colors ${
                       store.status === 'REVOKED' ? 'bg-destructive/5' : ''
                     }`}
@@ -567,7 +403,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
                         </div>
                         <div className="min-w-0">
                           <a
-                            href={ROUTES.storeDetail(store.uid ?? store.id ?? '')}
+                            href={ROUTES.storeDetail(store.uid)}
                             className="font-semibold text-foreground hover:text-primary hover:underline transition-colors flex items-center gap-1.5 truncate max-w-[220px] group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-sm"
                             title={`Consulter la vitrine de ${store.name}`}
                           >
@@ -594,21 +430,21 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
 
                     {/* Propriétaire */}
                     <td className="px-4 py-3">
-                      {store.userId ? (
+                      {store.ownerUid ? (
                         (() => {
-                          const partner = partnerMap.get(store.userId);
+                          const partner = partnerMap.get(store.ownerUid);
                           return (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenUserDetail(store.userId!)}
+                            <a
+                              href={`${ROUTES.profile.path}?userId=${store.ownerUid}`}
                               className="text-xs font-medium text-foreground hover:text-primary hover:underline flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded group text-left"
-                              title="Cliquer pour afficher la fiche de cet utilisateur"
+                              title="Consulter le profil de cet utilisateur"
                             >
                               <User className="size-3.5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
                               <span className="truncate max-w-[160px]">
-                                {partner ? partner.name : `Commerçant #${store.userId}`}
+                                {partner ? partner.name : store.ownerUid}
                               </span>
-                            </button>
+                              <ExternalLink className="size-3 text-muted-foreground opacity-60 group-hover:opacity-100 group-hover:text-primary transition-opacity shrink-0" />
+                            </a>
                           );
                         })()
                       ) : (
@@ -632,15 +468,6 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
                             className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px] uppercase font-semibold"
                           >
                             Actif
-                          </Badge>
-                        )}
-                        {store.isCurrentlyAbsent && (
-                          <Badge
-                            variant="destructive"
-                            className="bg-amber-600 text-[9px] uppercase font-semibold flex items-center gap-1"
-                          >
-                            <Clock className="size-2.5" />
-                            En absence
                           </Badge>
                         )}
                       </div>
@@ -687,11 +514,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => {
-                                setReactivatingStore(store);
-                                setReactivateRib('');
-                                setReactivateRibError(null);
-                              }}
+                              onClick={() => setReactivatingStore(store)}
                               className="h-8 px-2.5 text-xs gap-1 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10 border-emerald-500/30"
                               title="Réactiver ce commerce révoqué"
                             >
@@ -830,336 +653,48 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Reactivation Dialog with new RIB */}
+      {/* Reactivate Store Dialog using unified StoreForm */}
       <Dialog
         open={!!reactivatingStore}
         onOpenChange={(open) => !open && setReactivatingStore(null)}
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-foreground">
-              <RotateCcw className="size-5 text-emerald-600" />
-              Réactiver le commerce partenaire
-            </DialogTitle>
-            <DialogDescription>
-              Pour réactiver <strong className="text-foreground">{reactivatingStore?.name}</strong>,
-              veuillez saisir des coordonnées bancaires conventionnelles à jour (nouveau RIB/IBAN).
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleConfirmReactivate} className="space-y-4 py-2">
-            {reactivateRibError && (
-              <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-xs">
-                {reactivateRibError}
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Nouveau RIB ou IBAN conventionnel</label>
-              <Input
-                type="text"
-                placeholder="FR7630006000011234567890189"
-                value={reactivateRib}
-                onChange={(e) => setReactivateRib(e.target.value)}
-                className="font-mono text-xs uppercase"
-                disabled={isSubmittingReactivate}
-              />
-              <p className="text-[11px] text-muted-foreground">
-                L&apos;établissement réintégrera immédiatement l&apos;annuaire public actif.
-              </p>
-            </div>
-
-            <DialogFooter className="pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setReactivatingStore(null)}
-                disabled={isSubmittingReactivate}
-              >
-                Annuler
-              </Button>
-              <Button type="submit" size="sm" disabled={isSubmittingReactivate}>
-                {isSubmittingReactivate ? 'Réactivation en cours...' : 'Confirmer la réactivation'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Store Dialog */}
-      <Dialog open={!!editingStore} onOpenChange={(open) => !open && setEditingStore(null)}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-foreground">
-              <Edit className="size-4 text-primary" />
-              Modifier le commerce partenaire
-            </DialogTitle>
-            <DialogDescription>
-              Mise à jour des informations administratives et coordonnées de{' '}
-              <strong className="text-foreground">{editingStore?.name}</strong>.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleSubmitEdit} className="space-y-4 py-2">
-            {editFormErrors.root && (
-              <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-xs">
-                {editFormErrors.root}
-              </div>
-            )}
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Nom de l&apos;établissement</label>
-              <Input
-                type="text"
-                value={editFormData.name}
-                onChange={(e) => setEditFormData((prev) => ({ ...prev, name: e.target.value }))}
-                disabled={isSubmittingEdit}
-                placeholder="ex: Boulangerie Moderne"
-              />
-              {editFormErrors.name && (
-                <p className="text-destructive text-xs">{editFormErrors.name}</p>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Catégorie d&apos;activité</label>
-              <select
-                value={editFormData.category}
-                onChange={(e) => setEditFormData((prev) => ({ ...prev, category: e.target.value }))}
-                disabled={isSubmittingEdit}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <option value="">Sélectionnez une catégorie...</option>
-                {STORE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-                {editFormData.category &&
-                  !(STORE_CATEGORIES as readonly string[]).includes(editFormData.category) && (
-                    <option value={editFormData.category}>{editFormData.category}</option>
-                  )}
-              </select>
-              {editFormErrors.category && (
-                <p className="text-destructive text-xs">{editFormErrors.category}</p>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Propriétaire (Commerçant / Partenaire)</label>
-              <select
-                value={editFormData.userId ?? ''}
-                onChange={(e) =>
-                  setEditFormData((prev) => ({
-                    ...prev,
-                    userId: e.target.value ? Number(e.target.value) : undefined,
-                  }))
-                }
-                disabled={isSubmittingEdit}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <option value="">Sélectionnez un commerçant propriétaire...</option>
-                {partners.map((partner) => (
-                  <option key={partner.id} value={partner.id}>
-                    {partner.name} ({partner.email})
-                  </option>
-                ))}
-                {editFormData.userId && !partners.some((p) => p.id === editFormData.userId) && (
-                  <option value={editFormData.userId}>Commerçant #{editFormData.userId}</option>
-                )}
-              </select>
-              {editFormErrors.userId && (
-                <p className="text-destructive text-xs">{editFormErrors.userId}</p>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Lien / URL vitrine (optionnel)</label>
-              <Input
-                type="text"
-                value={editFormData.url ?? ''}
-                onChange={(e) => setEditFormData((prev) => ({ ...prev, url: e.target.value }))}
-                disabled={isSubmittingEdit}
-                placeholder="ex: https://mon-commerce.fr"
-              />
-              {editFormErrors.url && (
-                <p className="text-destructive text-xs">{editFormErrors.url}</p>
-              )}
-            </div>
-
-            <DialogFooter className="pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setEditingStore(null)}
-                disabled={isSubmittingEdit}
-              >
-                Annuler
-              </Button>
-              <Button type="submit" size="sm" disabled={isSubmittingEdit}>
-                {isSubmittingEdit ? 'Enregistrement...' : 'Enregistrer les modifications'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* User Details Dialog */}
-      <Dialog
-        open={inspectingUserId !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setInspectingUserId(null);
-            setInspectingUser(null);
-            setUserDetailError(null);
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-foreground">
-              <User className="size-4 text-primary" />
-              Fiche utilisateur
-            </DialogTitle>
-            <DialogDescription>
-              Détails du compte et statut dans l&apos;écosystème ShopLoc.
-            </DialogDescription>
-          </DialogHeader>
-
-          {isLoadingUserDetails && (
-            <div className="py-8 flex flex-col items-center justify-center space-y-3">
-              <Loader2 className="size-6 animate-spin text-primary" />
-              <p className="text-xs text-muted-foreground">Chargement des informations...</p>
-            </div>
-          )}
-
-          {userDetailError && (
-            <div className="p-3.5 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-xs flex items-center gap-2">
-              <AlertCircle className="size-4 shrink-0" />
-              <span>{userDetailError}</span>
-            </div>
-          )}
-
-          {!isLoadingUserDetails && !userDetailError && inspectingUser && (
-            <div className="space-y-4 py-2">
-              {/* Header profile */}
-              <div className="flex items-center gap-3 p-3 bg-muted/40 rounded-xl border">
-                <div className="size-11 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-sm border border-primary/20 shrink-0">
-                  {getUserInitials(inspectingUser.firstName, inspectingUser.lastName)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-foreground text-sm truncate">
-                      {inspectingUser.firstName} {inspectingUser.lastName}
-                    </h3>
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] uppercase font-semibold shrink-0"
-                    >
-                      {inspectingUser.role === 'ADMIN'
-                        ? 'Administrateur'
-                        : inspectingUser.role === 'MERCHANT'
-                          ? 'Commerçant'
-                          : 'Citoyen'}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground truncate">{inspectingUser.email}</p>
-                </div>
-              </div>
-
-              {/* Information list */}
-              <div className="divide-y divide-border/60 text-xs rounded-xl border bg-card">
-                <div className="px-3.5 py-2.5 flex items-center justify-between">
-                  <span className="text-muted-foreground">Sécurité & Connexion</span>
-                  {inspectingUser.isLocked ? (
-                    <Badge variant="destructive" className="text-[10px] font-semibold">
-                      Compte verrouillé
-                    </Badge>
-                  ) : (
-                    <Badge
-                      variant="secondary"
-                      className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 text-[10px] font-semibold"
-                    >
-                      Actif
-                    </Badge>
-                  )}
-                </div>
-
-                {inspectingUser.clientCode && (
-                  <div className="px-3.5 py-2.5 flex items-center justify-between">
-                    <span className="text-muted-foreground">Code client citoyen</span>
-                    <span className="font-mono font-semibold text-foreground bg-muted px-1.5 py-0.5 rounded">
-                      {inspectingUser.clientCode}
-                    </span>
-                  </div>
-                )}
-
-                {inspectingUser.birthDate && (
-                  <div className="px-3.5 py-2.5 flex items-center justify-between">
-                    <span className="text-muted-foreground">Date de naissance</span>
-                    <span className="text-foreground">
-                      {new Date(inspectingUser.birthDate).toLocaleDateString('fr-FR')}
-                    </span>
-                  </div>
-                )}
-
-                {inspectingUser.pickupLocation && (
-                  <div className="px-3.5 py-2.5 flex items-center justify-between">
-                    <span className="text-muted-foreground">Point de retrait carte</span>
-                    <span className="text-foreground truncate max-w-[200px]">
-                      {inspectingUser.pickupLocation}
-                    </span>
-                  </div>
-                )}
-
-                {inspectingUser.licensePlates && inspectingUser.licensePlates.length > 0 && (
-                  <div className="px-3.5 py-2.5 flex items-center justify-between">
-                    <span className="text-muted-foreground">Immatriculation(s)</span>
-                    <div className="flex flex-wrap gap-1">
-                      {inspectingUser.licensePlates.map((plate) => (
-                        <span
-                          key={plate}
-                          className="font-mono text-[11px] bg-muted px-1.5 py-0.5 rounded"
-                        >
-                          {plate}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {inspectingUser.createdAt && (
-                  <div className="px-3.5 py-2.5 flex items-center justify-between">
-                    <span className="text-muted-foreground">Date d&apos;inscription</span>
-                    <span className="text-foreground">
-                      {new Date(inspectingUser.createdAt).toLocaleDateString('fr-FR', {
-                        day: '2-digit',
-                        month: 'long',
-                        year: 'numeric',
-                      })}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          <DialogFooter className="pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setInspectingUserId(null);
-                setInspectingUser(null);
-                setUserDetailError(null);
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          {reactivatingStore && (
+            <StoreForm
+              mode="reactivate"
+              initialStore={reactivatingStore}
+              isDialog
+              onSuccess={(reactivatedStore) => {
+                setActionSuccessMessage(
+                  `Le commerce "${reactivatedStore.name}" a été réactivé avec succès et réaffecté au commerçant partenaire.`
+                );
+                setReactivatingStore(null);
+                fetchStores();
               }}
-            >
-              Fermer
-            </Button>
-          </DialogFooter>
+              onCancel={() => setReactivatingStore(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Store Dialog using unified StoreForm */}
+      <Dialog open={!!editingStore} onOpenChange={(open) => !open && setEditingStore(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          {editingStore && (
+            <StoreForm
+              mode="edit"
+              initialStore={editingStore}
+              isDialog
+              onSuccess={(updatedStore) => {
+                setActionSuccessMessage(
+                  `Le commerce "${updatedStore.name}" a été mis à jour avec succès.`
+                );
+                setEditingStore(null);
+                fetchStores();
+              }}
+              onCancel={() => setEditingStore(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </div>

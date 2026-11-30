@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ProductImage } from '@/components/ProductImage';
+import { GiftImage } from '@/components/GiftImage';
 import { useCart } from '@/hooks/useCart';
 import { useAuth } from '@/lib/auth';
 import { getStoreById, getStoreProducts, createOrder } from '@/lib/api';
@@ -31,18 +32,20 @@ import {
   RefreshCw,
   LogIn,
   Lock,
+  Coins,
+  Gift,
 } from 'lucide-react';
 
 interface StoreInfoMap {
-  [storeId: number]: {
+  [storeUid: string]: {
     address?: string;
     loading: boolean;
   };
 }
 
 interface StockIssue {
-  productId: number;
-  storeId: number;
+  productUid: string;
+  storeUid: string;
   productName: string;
   availableStock: number;
   requestedQty: number;
@@ -55,6 +58,7 @@ export function CartPageView() {
     groupedByStore,
     totalItemCount,
     totalPrice,
+    totalPointsCost,
     storeCount,
     isEmpty,
     updateQuantity,
@@ -79,18 +83,18 @@ export function CartPageView() {
     if (!mounted || groupedByStore.length === 0) return;
 
     groupedByStore.forEach((group) => {
-      if (storeDetails[group.storeId]) return;
+      if (storeDetails[group.storeUid]) return;
 
       setStoreDetails((prev) => ({
         ...prev,
-        [group.storeId]: { loading: true },
+        [group.storeUid]: { loading: true },
       }));
 
-      getStoreById(group.storeId)
+      getStoreById(group.storeUid)
         .then((store: Store) => {
           setStoreDetails((prev) => ({
             ...prev,
-            [group.storeId]: {
+            [group.storeUid]: {
               address: store.address || undefined,
               loading: false,
             },
@@ -99,7 +103,7 @@ export function CartPageView() {
         .catch(() => {
           setStoreDetails((prev) => ({
             ...prev,
-            [group.storeId]: {
+            [group.storeUid]: {
               address: undefined,
               loading: false,
             },
@@ -125,30 +129,36 @@ export function CartPageView() {
       const issues: StockIssue[] = [];
 
       for (const group of groupedByStore) {
+        const productItems = group.items.filter((i) => (i.itemType ?? 'PRODUCT') === 'PRODUCT');
+        if (productItems.length === 0) continue;
         try {
-          const liveProducts = await getStoreProducts(group.storeId);
-          const liveMap = new Map(liveProducts.map((p) => [p.id, p]));
+          const liveProducts = await getStoreProducts(group.storeUid);
+          const liveMap = new Map(liveProducts.map((p) => [p.uid, p]));
 
-          for (const item of group.items) {
-            const liveProduct = liveMap.get(item.productId);
+          for (const item of productItems) {
+            const liveProduct = liveMap.get(item.productUid);
             if (!liveProduct) {
               issues.push({
-                productId: item.productId,
-                storeId: item.storeId,
+                productUid: item.productUid,
+                storeUid: item.storeUid,
                 productName: item.name,
                 availableStock: 0,
                 requestedQty: item.quantity,
               });
             } else if (liveProduct.stockQuantity < item.quantity) {
               issues.push({
-                productId: item.productId,
-                storeId: item.storeId,
+                productUid: item.productUid,
+                storeUid: item.storeUid,
                 productName: item.name,
                 availableStock: liveProduct.stockQuantity,
                 requestedQty: item.quantity,
               });
               // Auto update maxStock in cart
-              updateQuantity(item.productId, item.storeId, Math.max(1, liveProduct.stockQuantity));
+              updateQuantity(
+                item.productUid,
+                item.storeUid,
+                Math.max(1, liveProduct.stockQuantity)
+              );
             }
           }
         } catch {
@@ -165,12 +175,13 @@ export function CartPageView() {
       // Stock is validated! Now create the order in Sales Service to lock amounts
       const orderPayloadItems = groupedByStore.flatMap((group) =>
         group.items.map((item) => ({
-          storeId: item.storeId,
-          storeName: item.storeName || `Commerce #${item.storeId}`,
-          productId: item.productId,
+          storeUid: item.storeUid,
+          storeName: item.storeName || 'Boutique partenaire',
+          productUid: item.productUid,
           productName: item.name,
-          unitPrice: item.price,
+          unitPrice: item.itemType === 'GIFT' ? 0 : item.price,
           quantity: item.quantity,
+          itemType: item.itemType ?? 'PRODUCT',
         }))
       );
 
@@ -187,8 +198,7 @@ export function CartPageView() {
 
       // Forward to checkout summary & payment screen using route path /checkout/:id (like /stores/:id)
       setTimeout(() => {
-        const orderUid = createdOrder.uid || createdOrder.orderReference;
-        window.location.href = ROUTES.checkout.detail(orderUid);
+        window.location.href = ROUTES.checkout.detail(createdOrder.uid);
       }, 1000);
     } catch (err: unknown) {
       setValidatedSuccess(false);
@@ -309,7 +319,7 @@ export function CartPageView() {
           </div>
           <ul className="list-disc list-inside space-y-1 pl-1 text-muted-foreground dark:text-destructive-foreground">
             {stockIssues.map((issue) => (
-              <li key={`${issue.storeId}-${issue.productId}`}>
+              <li key={`${issue.storeUid}-${issue.productUid}`}>
                 <strong>{issue.productName}</strong> :{' '}
                 {issue.availableStock === 0 ? (
                   <span className="text-destructive font-medium">
@@ -345,11 +355,11 @@ export function CartPageView() {
         {/* Left column: Stores and Items */}
         <div className="lg:col-span-2 space-y-6">
           {groupedByStore.map((group) => {
-            const storeInfo = storeDetails[group.storeId];
+            const storeInfo = storeDetails[group.storeUid];
 
             return (
               <Card
-                key={group.storeId}
+                key={group.storeUid}
                 className="overflow-hidden border-border bg-card rounded-xl shadow-xs"
               >
                 {/* Store Header */}
@@ -358,7 +368,7 @@ export function CartPageView() {
                     <div className="flex items-center gap-2">
                       <StoreIcon className="size-4 text-primary shrink-0" />
                       <a
-                        href={ROUTES.storeDetail(group.storeUid || group.storeId)}
+                        href={ROUTES.storeDetail(group.storeUid)}
                         className="font-bold text-base text-foreground hover:underline truncate"
                       >
                         {group.storeName}
@@ -387,7 +397,7 @@ export function CartPageView() {
                       className="size-7 text-muted-foreground hover:text-destructive"
                       onClick={() => {
                         if (confirm(`Retirer tous les articles de ${group.storeName} ?`)) {
-                          clearStore(group.storeId);
+                          clearStore(group.storeUid);
                         }
                       }}
                       title="Vider les articles de cette boutique"
@@ -401,13 +411,14 @@ export function CartPageView() {
                 {/* Items list */}
                 <CardContent className="p-0 divide-y divide-border/60">
                   {group.items.map((item) => {
+                    const isGift = item.itemType === 'GIFT';
                     const isIssue = stockIssues.some(
-                      (si) => si.productId === item.productId && si.storeId === item.storeId
+                      (si) => si.productUid === item.productUid && si.storeUid === item.storeUid
                     );
 
                     return (
                       <div
-                        key={`${item.storeId}-${item.productId}`}
+                        key={`${item.storeUid}-${item.productUid}-${item.itemType ?? 'PRODUCT'}`}
                         className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
                           isIssue ? 'bg-destructive/5' : 'hover:bg-muted/10'
                         }`}
@@ -415,21 +426,45 @@ export function CartPageView() {
                         {/* Thumbnail & Title */}
                         <div className="flex items-center gap-3.5 min-w-0 flex-1">
                           <div className="size-16 rounded-lg bg-muted overflow-hidden shrink-0 border border-border">
-                            <ProductImage
-                              storeId={item.storeId}
-                              productId={item.productId}
-                              imageUrl={item.imageUrl}
-                              alt={item.name}
-                              className="w-full h-full object-cover"
-                            />
+                            {isGift ? (
+                              <GiftImage
+                                storeUid={item.storeUid}
+                                giftUid={item.productUid}
+                                imageUrl={item.imageUrl}
+                                alt={item.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <ProductImage
+                                storeUid={item.storeUid}
+                                productUid={item.productUid}
+                                imageUrl={item.imageUrl}
+                                alt={item.name}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
                           </div>
 
                           <div className="space-y-0.5 min-w-0">
-                            <h4 className="font-semibold text-sm text-foreground truncate">
-                              {item.name}
-                            </h4>
+                            <div className="flex items-center gap-2">
+                              <h4 className="font-semibold text-sm text-foreground truncate">
+                                {item.name}
+                              </h4>
+                              {isGift && (
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[10px] px-1.5 py-0 h-4 gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                >
+                                  <Gift className="size-2.5" />
+                                  Cadeau fidélité
+                                </Badge>
+                              )}
+                            </div>
                             <p className="text-xs text-muted-foreground font-mono">
                               {item.price.toFixed(2)} € / unité
+                              {isGift &&
+                                typeof item.pointsCost === 'number' &&
+                                ` · ${item.pointsCost} pts`}
                             </p>
                             {item.maxStock !== undefined && (
                               <p className="text-[11px] text-muted-foreground">
@@ -449,7 +484,12 @@ export function CartPageView() {
                               size="icon"
                               className="size-7 rounded"
                               onClick={() =>
-                                updateQuantity(item.productId, item.storeId, item.quantity - 1)
+                                updateQuantity(
+                                  item.productUid,
+                                  item.storeUid,
+                                  item.quantity - 1,
+                                  item.itemType
+                                )
                               }
                               disabled={item.quantity <= 1}
                               aria-label="Diminuer la quantité"
@@ -465,7 +505,12 @@ export function CartPageView() {
                               size="icon"
                               className="size-7 rounded"
                               onClick={() =>
-                                updateQuantity(item.productId, item.storeId, item.quantity + 1)
+                                updateQuantity(
+                                  item.productUid,
+                                  item.storeUid,
+                                  item.quantity + 1,
+                                  item.itemType
+                                )
                               }
                               disabled={
                                 item.maxStock !== undefined && item.quantity >= item.maxStock
@@ -477,10 +522,15 @@ export function CartPageView() {
                           </div>
 
                           {/* Line Subtotal */}
-                          <div className="w-20 text-right">
-                            <span className="font-bold text-sm text-foreground font-mono">
+                          <div className="w-24 text-right">
+                            <span className="font-bold text-sm text-foreground font-mono block">
                               {(item.price * item.quantity).toFixed(2)} €
                             </span>
+                            {isGift && typeof item.pointsCost === 'number' && (
+                              <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 font-mono">
+                                {item.pointsCost * item.quantity} pts
+                              </span>
+                            )}
                           </div>
 
                           {/* Delete Item button */}
@@ -489,7 +539,9 @@ export function CartPageView() {
                             variant="ghost"
                             size="icon"
                             className="size-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => removeItem(item.productId, item.storeId)}
+                            onClick={() =>
+                              removeItem(item.productUid, item.storeUid, item.itemType)
+                            }
                             title="Supprimer l'article"
                             aria-label={`Supprimer ${item.name}`}
                           >
@@ -541,6 +593,16 @@ export function CartPageView() {
                   {totalPrice.toFixed(2)} €
                 </span>
               </div>
+
+              {totalPointsCost > 0 && (
+                <div className="flex items-center justify-between text-xs text-amber-600 dark:text-amber-400">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <Coins className="size-3.5" />
+                    Points en attente de débit
+                  </span>
+                  <span className="font-bold font-mono">{totalPointsCost} pts</span>
+                </div>
+              )}
 
               {/* Authentication gate warning */}
               {(!isAuthenticated || authRequiredPrompt) && (

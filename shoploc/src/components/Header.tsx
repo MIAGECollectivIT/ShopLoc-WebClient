@@ -1,8 +1,11 @@
 import * as React from 'react';
 import { MainNav } from './MainNav';
 import { ModeToggle } from './ModeToggle';
-import { CartDrawer } from './CartDrawer';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+
+const CartDrawer = React.lazy(() =>
+  import('./CartDrawer').then((m) => ({ default: m.CartDrawer }))
+);
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ROUTES } from '@/config/routes';
@@ -63,6 +66,9 @@ export function Header({ currentPath }: HeaderProps) {
         );
       case 'CLIENT':
       default:
+        if (isVfp) {
+          return null;
+        }
         return (
           <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
             Citoyen
@@ -150,7 +156,9 @@ export function Header({ currentPath }: HeaderProps) {
             </>
           )}
 
-          <CartDrawer />
+          <React.Suspense fallback={null}>
+            <CartDrawer />
+          </React.Suspense>
           <ModeToggle />
         </div>
       </div>

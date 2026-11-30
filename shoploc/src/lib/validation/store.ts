@@ -222,6 +222,13 @@ export function isValidHttpUrl(val?: string | null): boolean {
 }
 
 /**
+ * Standard 8-4-4-4-12 hexadecimal UUID regex compatible with PostgreSQL and Java UUID formats,
+ * without RFC 4122 strict variant bit limitations that reject valid database UUIDs.
+ */
+export const UUID_REGEX =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/**
  * Zod schema for store creation form validation.
  * User-facing validation messages remain strictly in French.
  */
@@ -259,11 +266,11 @@ export const createStoreZodSchema = z.object({
       message:
         'Le format ou la clé algorithmique du RIB/IBAN est invalide (RIB français 23 car. ou IBAN valide)',
     }),
-  userId: z
-    .union([z.number().positive('Identifiant de partenaire invalide'), z.literal('')])
-    .refine((val) => typeof val === 'number' && val > 0, {
-      message: 'Veuillez sélectionner un compte partenaire',
-    }),
+  ownerUid: z
+    .string()
+    .trim()
+    .min(1, 'Veuillez sélectionner un compte partenaire')
+    .regex(UUID_REGEX, 'Identifiant de partenaire invalide'),
 });
 
 export const createStoreValidationSchema = createStoreZodSchema;
@@ -327,6 +334,30 @@ export const storeGeneralPatchSchema = z.object({
     .trim()
     .min(1, "La catégorie d'activité est obligatoire")
     .max(255, 'La catégorie ne doit pas dépasser 255 caractères'),
+  url: z
+    .string()
+    .trim()
+    .max(500, "L'URL ne doit pas dépasser 500 caractères")
+    .refine((val) => isValidHttpUrl(val), {
+      message:
+        "L'URL doit débuter obligatoirement par http:// ou https:// (ex: https://mon-commerce.fr)",
+    })
+    .optional()
+    .or(z.literal('')),
+  rib: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (val) => {
+        if (!val || val.trim() === '') return true;
+        return isValidRibOrIban(val);
+      },
+      {
+        message: 'Format de RIB ou IBAN invalide avec contrôle modulo 97',
+      }
+    )
+    .or(z.literal('')),
 });
 export type StoreGeneralPatchData = z.infer<typeof storeGeneralPatchSchema>;
 
@@ -344,9 +375,8 @@ export const adminStoreEditSchema = z.object({
   address: z
     .string()
     .trim()
-    .max(255, "L'adresse ne doit pas dépasser 255 caractères")
-    .optional()
-    .or(z.literal('')),
+    .min(1, "L'adresse de l'établissement est obligatoire")
+    .max(255, "L'adresse ne doit pas dépasser 255 caractères"),
   url: z
     .string()
     .trim()
@@ -357,23 +387,19 @@ export const adminStoreEditSchema = z.object({
     })
     .optional()
     .or(z.literal('')),
-  userId: z
-    .union([z.number().positive(), z.string().transform((v) => (v ? Number(v) : undefined))])
-    .optional(),
+  ownerUid: z
+    .string()
+    .trim()
+    .regex(UUID_REGEX, 'Identifiant de partenaire invalide')
+    .optional()
+    .or(z.literal('')),
   rib: z
     .string()
     .trim()
-    .optional()
-    .refine(
-      (val) => {
-        if (!val || val.trim() === '') return true;
-        return isValidRibOrIban(val);
-      },
-      {
-        message:
-          'Le format ou la clé algorithmique du RIB/IBAN est invalide (RIB français 23 car. ou IBAN valide)',
-      }
-    )
-    .or(z.literal('')),
+    .min(1, 'Le RIB ou IBAN est obligatoire')
+    .refine((val) => Boolean(val && isValidRibOrIban(val)), {
+      message:
+        'Le format ou la clé algorithmique du RIB/IBAN est invalide (RIB français 23 car. ou IBAN valide)',
+    }),
 });
 export type AdminStoreEditFormValues = z.infer<typeof adminStoreEditSchema>;

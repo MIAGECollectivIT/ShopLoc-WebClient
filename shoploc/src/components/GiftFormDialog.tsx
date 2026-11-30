@@ -10,8 +10,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { giftSchema } from '@/lib/validation/gift';
 import { calculatePointsEuroEquivalent } from '@/lib/validation/loyalty';
+import { compressImageForUpload } from '@/lib/image';
 import { createGift, getStoreLoyaltyRate, updateGift } from '@/lib/api';
 import { resolveGiftImageUrl } from '@/lib/image';
 import type { LoyaltyGift, GiftCreateRequest, GiftUpdateRequest } from '@/types/gift';
@@ -27,10 +29,11 @@ import {
   Trash2,
   RefreshCw,
   Image as ImageIcon,
+  Crown,
 } from 'lucide-react';
 
 interface GiftFormDialogProps {
-  storeId: number | string;
+  storeUid: string;
   gift?: LoyaltyGift | null;
   isOpen: boolean;
   onClose: () => void;
@@ -40,7 +43,13 @@ interface GiftFormDialogProps {
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 Mo
 
-export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: GiftFormDialogProps) {
+export function GiftFormDialog({
+  storeUid,
+  gift,
+  isOpen,
+  onClose,
+  onSuccess,
+}: GiftFormDialogProps) {
   const isEditing = Boolean(gift);
 
   const [name, setName] = React.useState('');
@@ -51,6 +60,7 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [isImageRemoved, setIsImageRemoved] = React.useState(false);
+  const [vfpExclusive, setVfpExclusive] = React.useState(false);
 
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [serverError, setServerError] = React.useState<string | null>(null);
@@ -62,7 +72,7 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
   React.useEffect(() => {
     if (!isOpen) return;
     let isMounted = true;
-    getStoreLoyaltyRate(storeId)
+    getStoreLoyaltyRate(storeUid)
       .then((rate) => {
         if (isMounted) setLoyaltyRate(rate);
       })
@@ -72,7 +82,7 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
     return () => {
       isMounted = false;
     };
-  }, [isOpen, storeId]);
+  }, [isOpen, storeUid]);
 
   const parsedPoints = Number(pointsCost);
   const equivalentEuros = React.useMemo(() => {
@@ -95,11 +105,12 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
       setStock(String(gift.stock));
       setImageUrl(gift.imageUrl || '');
       setIsImageRemoved(false);
+      setVfpExclusive(Boolean(gift.vfpExclusive));
 
       const initialPreview = gift.imageUrl?.trim()
         ? resolveGiftImageUrl({
-            storeId,
-            giftId: gift.id,
+            storeUid,
+            giftUid: gift.uid,
             imageUrl: gift.imageUrl,
           })
         : null;
@@ -112,6 +123,7 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
       setImageUrl('');
       setPreviewUrl(null);
       setIsImageRemoved(false);
+      setVfpExclusive(false);
     }
     setSelectedFile(null);
     if (fileInputRef.current) {
@@ -119,7 +131,7 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
     }
     setErrors({});
     setServerError(null);
-  }, [gift, isOpen, storeId]);
+  }, [gift, isOpen, storeUid]);
 
   // Revoke object URL when unmounting or replacing
   React.useEffect(() => {
@@ -130,7 +142,7 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
     };
   }, [previewUrl]);
 
-  const processFile = (file: File) => {
+  const processFile = async (file: File) => {
     if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
       setErrors((prev) => ({
         ...prev,
@@ -153,13 +165,15 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
       return copy;
     });
 
+    const optimizedFile = await compressImageForUpload(file, { maxDimension: 1200 });
+
     if (previewUrl?.startsWith('blob:')) {
       URL.revokeObjectURL(previewUrl);
     }
 
-    setSelectedFile(file);
+    setSelectedFile(optimizedFile);
     setIsImageRemoved(false);
-    const objectUrl = URL.createObjectURL(file);
+    const objectUrl = URL.createObjectURL(optimizedFile);
     setPreviewUrl(objectUrl);
     setImageUrl('');
   };
@@ -199,6 +213,7 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
       pointsCost,
       stock,
       imageUrl: selectedFile || isImageRemoved ? undefined : imageUrl.trim() || undefined,
+      vfpExclusive,
     };
 
     const result = giftSchema.safeParse(rawValues);
@@ -222,16 +237,17 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
           name: validated.name,
           description: validated.description || undefined,
           pointsCost: validated.pointsCost,
+          vfpExclusive: validated.vfpExclusive,
         };
         if (selectedFile) {
-          saved = await updateGift(storeId, gift.id, payload, selectedFile);
+          saved = await updateGift(storeUid, gift.uid, payload, selectedFile);
         } else if (isImageRemoved) {
-          saved = await updateGift(storeId, gift.id, {
+          saved = await updateGift(storeUid, gift.uid, {
             ...payload,
             imageUrl: '',
           });
         } else {
-          saved = await updateGift(storeId, gift.id, {
+          saved = await updateGift(storeUid, gift.uid, {
             ...payload,
             imageUrl: gift.imageUrl || undefined,
           });
@@ -243,8 +259,9 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
           pointsCost: validated.pointsCost,
           stock: validated.stock,
           imageUrl: selectedFile ? undefined : validated.imageUrl || undefined,
+          vfpExclusive: validated.vfpExclusive,
         };
-        saved = await createGift(storeId, payload, selectedFile || undefined);
+        saved = await createGift(storeUid, payload, selectedFile || undefined);
       }
       onSuccess(saved);
       onClose();
@@ -398,6 +415,34 @@ export function GiftFormDialog({ storeId, gift, isOpen, onClose, onSuccess }: Gi
                 </p>
               ) : null}
             </div>
+          </div>
+
+          {/* VFP Exclusive Toggle */}
+          <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-300 shrink-0">
+                <Crown className="size-4" />
+              </div>
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="gift-vfp-exclusive"
+                  className="text-xs font-semibold text-foreground cursor-pointer"
+                >
+                  Réservé aux membres VFP
+                </Label>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  Ce cadeau sera mis en avant dans l&apos;onglet Privilèges VFP et uniquement
+                  accessible aux clients disposant du statut VFP.
+                </p>
+              </div>
+            </div>
+            <Switch
+              id="gift-vfp-exclusive"
+              checked={vfpExclusive}
+              onCheckedChange={setVfpExclusive}
+              disabled={isSubmitting}
+              aria-label="Réserver ce cadeau aux membres VFP"
+            />
           </div>
 
           {/* Photo Management */}

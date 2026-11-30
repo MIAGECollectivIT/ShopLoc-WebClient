@@ -1,13 +1,16 @@
 export type OrderStatus =
   'PENDING_PAYMENT' | 'PAID' | 'CANCELLED' | 'DELIVERED' | 'COMPLETED' | 'EXPIRED';
 
+export type OrderItemType = 'PRODUCT' | 'GIFT';
+
 export interface CreateOrderItemRequest {
-  storeId: number;
+  storeUid: string;
   storeName: string;
-  productId: number;
+  productUid: string;
   productName: string;
   unitPrice: number;
   quantity: number;
+  itemType?: OrderItemType;
 }
 
 export interface CreateOrderRequest {
@@ -17,18 +20,20 @@ export interface CreateOrderRequest {
 }
 
 export interface OrderItemResponse {
-  id: number;
-  storeId: number;
+  uid: string;
+  storeUid: string;
   storeName: string;
-  productId: number;
+  productUid: string;
   productName: string;
   unitPrice: number;
   quantity: number;
   totalPrice: number;
+  itemType?: OrderItemType;
+  pointsCost?: number;
 }
 
 export interface OrderStoreSummaryResponse {
-  storeId: number;
+  storeUid: string;
   storeName: string;
   subtotal: number;
   itemCount: number;
@@ -36,7 +41,6 @@ export interface OrderStoreSummaryResponse {
 }
 
 export interface OrderResponse {
-  id: number;
   uid: string;
   orderReference: string;
   customerId: string;
@@ -51,4 +55,5 @@ export interface OrderResponse {
   items: OrderItemResponse[];
   receiptSentAt?: string | null;
   updatedAt?: string | null;
+  totalPointsCost?: number;
 }

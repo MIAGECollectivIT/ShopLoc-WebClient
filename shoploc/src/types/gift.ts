@@ -1,6 +1,6 @@
 export interface LoyaltyGift {
-  id: number;
-  storeId: number;
+  uid: string;
+  storeUid: string;
   storeName?: string | null;
   category?: string | null;
   name: string;
@@ -9,6 +9,7 @@ export interface LoyaltyGift {
   stock: number;
   imageUrl?: string | null;
   active: boolean;
+  vfpExclusive?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -19,6 +20,7 @@ export interface GiftCreateRequest {
   pointsCost: number;
   stock?: number;
   imageUrl?: string;
+  vfpExclusive?: boolean;
 }
 
 export interface GiftUpdateRequest {
@@ -26,6 +28,7 @@ export interface GiftUpdateRequest {
   description?: string;
   pointsCost: number;
   imageUrl?: string;
+  vfpExclusive?: boolean;
 }
 
 export interface GiftStockAdjustRequest {
@@ -38,4 +41,36 @@ export function getGiftStockStatus(stock: number): GiftStockStatus {
   if (stock <= 0) return 'OUT_OF_STOCK';
   if (stock <= 5) return 'LOW_STOCK';
   return 'IN_STOCK';
+}
+
+export interface PhysicalGiftRedemptionItemRequest {
+  giftUid: string;
+  quantity: number;
+}
+
+export interface PhysicalGiftRedemptionRequest {
+  customerId?: string;
+  clientCode?: string;
+  items: PhysicalGiftRedemptionItemRequest[];
+  idempotencyKey?: string;
+}
+
+export interface RedeemedGiftItemResponse {
+  giftUid: string;
+  name: string;
+  unitPointsCost: number;
+  quantity: number;
+  totalPointsCost: number;
+}
+
+export interface PhysicalGiftRedemptionResponse {
+  transactionReference: string;
+  storeUid: string;
+  storeName: string;
+  customerId: string;
+  clientCode?: string | null;
+  pointsDeducted: number;
+  remainingBalance: number;
+  redeemedAt: string;
+  items: RedeemedGiftItemResponse[];
 }

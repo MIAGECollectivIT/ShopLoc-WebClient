@@ -9,7 +9,7 @@ import {
   clearCart,
   getCartSummary,
 } from '@/lib/cart';
-import type { AddToCartPayload, CartItem, CartSummary } from '@/types/cart';
+import type { AddToCartPayload, CartItem, CartItemType, CartSummary } from '@/types/cart';
 
 const emptyCart: CartItem[] = [];
 
@@ -25,18 +25,21 @@ export function useCart() {
   }, []);
 
   const updateQuantity = React.useCallback(
-    (productId: number, storeId: number, quantity: number) => {
-      updateCartQuantity(productId, storeId, quantity);
+    (productUid: string, storeUid: string, quantity: number, itemType?: CartItemType) => {
+      updateCartQuantity(productUid, storeUid, quantity, itemType);
     },
     []
   );
 
-  const removeItem = React.useCallback((productId: number, storeId: number) => {
-    removeFromCart(productId, storeId);
-  }, []);
+  const removeItem = React.useCallback(
+    (productUid: string, storeUid: string, itemType?: CartItemType) => {
+      removeFromCart(productUid, storeUid, itemType);
+    },
+    []
+  );
 
-  const clearStore = React.useCallback((storeId: number) => {
-    clearStoreFromCart(storeId);
+  const clearStore = React.useCallback((storeUid: string) => {
+    clearStoreFromCart(storeUid);
   }, []);
 
   const clear = React.useCallback(() => {
@@ -48,6 +51,7 @@ export function useCart() {
     groupedByStore: summary.groupedByStore,
     totalItemCount: summary.totalItemCount,
     totalPrice: summary.totalPrice,
+    totalPointsCost: summary.totalPointsCost,
     storeCount: summary.storeCount,
     isEmpty: items.length === 0,
     addItem,

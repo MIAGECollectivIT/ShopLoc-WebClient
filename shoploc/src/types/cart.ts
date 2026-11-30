@@ -1,21 +1,24 @@
+export type CartItemType = 'PRODUCT' | 'GIFT';
+
 export interface CartItem {
-  productId: number;
-  storeId: number;
-  storeUid?: string;
+  productUid: string;
+  storeUid: string;
   storeName?: string;
   name: string;
   price: number;
   imageUrl?: string | null;
   quantity: number;
   maxStock?: number;
+  itemType?: CartItemType;
+  pointsCost?: number;
 }
 
 export interface StoreCartGroup {
-  storeId: number;
-  storeUid?: string;
+  storeUid: string;
   storeName: string;
   items: CartItem[];
   subtotal: number;
+  pointsSubtotal: number;
   itemCount: number;
 }
 
@@ -24,17 +27,19 @@ export interface CartSummary {
   groupedByStore: StoreCartGroup[];
   totalItemCount: number;
   totalPrice: number;
+  totalPointsCost: number;
   storeCount: number;
 }
 
 export interface AddToCartPayload {
-  productId: number;
-  storeId: number;
-  storeUid?: string;
+  productUid: string;
+  storeUid: string;
   storeName?: string;
   name: string;
   price: number;
   imageUrl?: string | null;
   quantity?: number;
   maxStock?: number;
+  itemType?: CartItemType;
+  pointsCost?: number;
 }
