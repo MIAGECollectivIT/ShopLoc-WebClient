@@ -26,6 +26,11 @@ const ManageVehiclesDialog = React.lazy(() =>
 const VfpBenefitsDialog = React.lazy(() =>
   import('./VfpBenefitsDialog').then((m) => ({ default: m.VfpBenefitsDialog }))
 );
+const EmailNotificationPreferencesCard = React.lazy(() =>
+  import('./EmailNotificationPreferencesCard').then((m) => ({
+    default: m.EmailNotificationPreferencesCard,
+  }))
+);
 import type { VfpRevocationForecast } from '@/lib/vfp';
 import {
   Card,
@@ -599,6 +604,13 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
                 onUpdatePlate={handlePlateUpdated}
                 onDeletePlate={handlePlateDeleted}
               />
+            </React.Suspense>
+          )}
+
+          {/* Merchant email notification preferences (modular extensible list) */}
+          {!isAdminConsultation && !isClient && effectiveUser.role === 'MERCHANT' && (
+            <React.Suspense fallback={<Skeleton className="h-36 w-full rounded-xl" />}>
+              <EmailNotificationPreferencesCard />
             </React.Suspense>
           )}
 
