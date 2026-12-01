@@ -46,7 +46,10 @@ export function StoreOffersBanner({ storeUid }: StoreOffersBannerProps) {
             ) : (
               <Percent className="size-3.5 text-primary shrink-0" />
             )}
-            <span className="font-medium text-foreground">{offer.title}</span>
+            <span className="font-medium text-foreground">
+              {offer.title}
+              {offer.targetProductName ? ` (sur ${offer.targetProductName})` : ''}
+            </span>
             {offer.targetProfile === 'VFP_ONLY' && (
               <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 gap-0.5 text-[10px] px-1.5 py-0">
                 <Crown className="size-2.5" />

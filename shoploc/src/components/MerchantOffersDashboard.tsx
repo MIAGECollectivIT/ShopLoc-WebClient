@@ -38,6 +38,7 @@ const EMPTY_FORM: StoreOfferRequest = {
   offerType: 'PERCENTAGE_DISCOUNT',
   discountValue: 10,
   freeProductUid: null,
+  targetProductUid: null,
   minCartAmount: null,
   minItemsCount: null,
   targetProfile: 'ALL',
@@ -93,6 +94,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
       offerType: offer.offerType,
       discountValue: offer.discountValue ?? undefined,
       freeProductUid: offer.freeProductUid ?? null,
+      targetProductUid: offer.targetProductUid ?? null,
       minCartAmount: offer.minCartAmount ?? null,
       minItemsCount: offer.minItemsCount ?? null,
       targetProfile: offer.targetProfile,
@@ -115,6 +117,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
         description: form.description?.trim() || null,
         discountValue: form.offerType === 'FREE_PRODUCT' ? null : Number(form.discountValue || 0),
         freeProductUid: form.offerType === 'FREE_PRODUCT' ? form.freeProductUid || null : null,
+        targetProductUid: form.offerType === 'FREE_PRODUCT' ? null : form.targetProductUid || null,
         minCartAmount:
           form.minCartAmount !== null &&
           form.minCartAmount !== undefined &&
@@ -151,6 +154,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
         offerType: offer.offerType,
         discountValue: offer.discountValue ?? null,
         freeProductUid: offer.freeProductUid ?? null,
+        targetProductUid: offer.targetProductUid ?? null,
         minCartAmount: offer.minCartAmount ?? null,
         minItemsCount: offer.minItemsCount ?? null,
         targetProfile: offer.targetProfile,
@@ -349,6 +353,50 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
                 )}
               </div>
 
+              {form.offerType !== 'FREE_PRODUCT' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium">Portée de la remise *</label>
+                    <select
+                      className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
+                      value={form.targetProductUid ? 'PRODUCT' : 'STORE'}
+                      onChange={(e) => {
+                        const mode = e.target.value;
+                        setForm((f) => ({
+                          ...f,
+                          targetProductUid: mode === 'PRODUCT' ? (products[0]?.uid ?? null) : null,
+                        }));
+                      }}
+                    >
+                      <option value="STORE">Toute la boutique</option>
+                      <option value="PRODUCT" disabled={products.length === 0}>
+                        Un produit spécifique de la boutique
+                      </option>
+                    </select>
+                  </div>
+
+                  {form.targetProductUid && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium">Produit ciblé *</label>
+                      <select
+                        required
+                        className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
+                        value={form.targetProductUid}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, targetProductUid: e.target.value || null }))
+                        }
+                      >
+                        {products.map((p) => (
+                          <option key={p.uid} value={p.uid}>
+                            {p.name} ({p.price.toFixed(2)} €)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium">Montant minimum du panier (€)</label>
@@ -463,6 +511,14 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
                         </>
                       )}
                     </span>
+                    {offer.offerType !== 'FREE_PRODUCT' && (
+                      <span>
+                        •{' '}
+                        {offer.targetProductName
+                          ? `Sur : ${offer.targetProductName}`
+                          : 'Toute la boutique'}
+                      </span>
+                    )}
                     {offer.minCartAmount != null && (
                       <span>• Panier min : {offer.minCartAmount} €</span>
                     )}

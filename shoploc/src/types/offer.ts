@@ -12,6 +12,8 @@ export interface StoreOffer {
   freeProductUid?: string | null;
   freeProductName?: string | null;
   freeProductStock?: number | null;
+  targetProductUid?: string | null;
+  targetProductName?: string | null;
   minCartAmount?: number | null;
   minItemsCount?: number | null;
   targetProfile: OfferTargetProfile;
@@ -28,6 +30,7 @@ export interface StoreOfferRequest {
   offerType: OfferType;
   discountValue?: number | null;
   freeProductUid?: string | null;
+  targetProductUid?: string | null;
   minCartAmount?: number | null;
   minItemsCount?: number | null;
   targetProfile: OfferTargetProfile;
