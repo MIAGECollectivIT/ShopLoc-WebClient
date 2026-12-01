@@ -125,6 +125,19 @@ export function CartPageView() {
     setIsValidating(true);
     setStockIssues([]);
 
+    const storeWithGiftOnly = groupedByStore.find((group) => {
+      const hasGift = group.items.some((i) => i.itemType === 'GIFT');
+      const hasPaidProduct = group.items.some((i) => (i.itemType ?? 'PRODUCT') === 'PRODUCT');
+      return hasGift && !hasPaidProduct;
+    });
+    if (storeWithGiftOnly) {
+      setOrderCreationError(
+        `Impossible de prendre un cadeau chez ${storeWithGiftOnly.storeName} sans acheter d'article chez lui.`
+      );
+      setIsValidating(false);
+      return;
+    }
+
     try {
       const issues: StockIssue[] = [];
 
