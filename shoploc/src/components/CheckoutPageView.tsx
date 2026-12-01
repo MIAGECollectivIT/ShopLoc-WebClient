@@ -491,6 +491,11 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
                   <span className="text-lg font-extrabold font-mono text-foreground">
                     {totalAmount.toFixed(2)} €
                   </span>
+                  {(order?.discountAmount ?? 0) > 0 && (
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 block">
+                      Inclut -{Number(order?.discountAmount).toFixed(2)} € de remise
+                    </span>
+                  )}
                   {totalPointsCost > 0 && (
                     <span className="text-xs font-bold text-amber-600 dark:text-amber-400 font-mono block">
                       + {totalPointsCost} pts

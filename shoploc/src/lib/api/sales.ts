@@ -197,6 +197,35 @@ export async function getPaymentByReference(
  * Returns masked customer profile (GDPR compliant).
  */
 
+import type { OfferEvaluationResult } from '@/types/offer';
+
+export async function previewOrderOffers(
+  payload: CreateOrderRequest,
+  token?: string
+): Promise<OfferEvaluationResult> {
+  const authToken = token || getAuthToken();
+  const endpoint = getApiEndpoint('/v1/sales/orders/preview');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Impossible de prévisualiser les offres (HTTP ${res.status})`);
+  }
+
+  return (await res.json()) as OfferEvaluationResult;
+}
+
 export async function createOrder(
   payload: CreateOrderRequest,
   token?: string

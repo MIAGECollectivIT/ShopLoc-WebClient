@@ -13,9 +13,10 @@ import { ProductImage } from '@/components/ProductImage';
 import { GiftImage } from '@/components/GiftImage';
 import { useCart } from '@/hooks/useCart';
 import { useAuth } from '@/lib/auth';
-import { getStoreById, getStoreProducts, createOrder } from '@/lib/api';
+import { getStoreById, getStoreProducts, createOrder, previewOrderOffers } from '@/lib/api';
 import { ROUTES } from '@/config/routes';
 import type { Store } from '@/types/store';
+import type { OfferEvaluationResult } from '@/types/offer';
 import {
   ShoppingBag,
   Store as StoreIcon,
@@ -73,10 +74,46 @@ export function CartPageView() {
   const [validatedSuccess, setValidatedSuccess] = React.useState(false);
   const [authRequiredPrompt, setAuthRequiredPrompt] = React.useState(false);
   const [orderCreationError, setOrderCreationError] = React.useState<string | null>(null);
+  const [offerPreview, setOfferPreview] = React.useState<OfferEvaluationResult | null>(null);
 
   React.useEffect(() => {
     setMounted(true);
   }, []);
+
+  React.useEffect(() => {
+    if (!mounted || !isAuthenticated || groupedByStore.length === 0) {
+      setOfferPreview(null);
+      return;
+    }
+    const productItems = groupedByStore.flatMap((group) =>
+      group.items
+        .filter((item) => (item.itemType ?? 'PRODUCT') === 'PRODUCT')
+        .map((item) => ({
+          storeUid: group.storeUid,
+          storeName: group.storeName,
+          productUid: item.productUid,
+          productName: item.name,
+          unitPrice: item.price,
+          quantity: item.quantity,
+          itemType: item.itemType ?? 'PRODUCT',
+        }))
+    );
+    if (productItems.length === 0) {
+      setOfferPreview(null);
+      return;
+    }
+    let cancelled = false;
+    previewOrderOffers({ items: productItems }, token ?? undefined)
+      .then((res) => {
+        if (!cancelled) setOfferPreview(res);
+      })
+      .catch(() => {
+        if (!cancelled) setOfferPreview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mounted, isAuthenticated, groupedByStore, token]);
 
   // Fetch store addresses for Click & Collect pickup points
   React.useEffect(() => {
@@ -600,10 +637,41 @@ export function CartPageView() {
                 </span>
               </div>
 
+              {offerPreview && offerPreview.appliedOffers.length > 0 && (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
+                  <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                    Offres appliquées automatiquement
+                  </p>
+                  {offerPreview.appliedOffers.map((offer) => (
+                    <div
+                      key={`${offer.offerUid}-${offer.storeUid}`}
+                      className="flex items-center justify-between text-[11px] text-emerald-800 dark:text-emerald-300"
+                    >
+                      <span className="truncate pr-2">
+                        {offer.title}
+                        {offer.freeProductName ? ` (${offer.freeProductName} offert)` : ''}
+                      </span>
+                      <span className="font-mono font-semibold shrink-0">
+                        {offer.discountAmount > 0
+                          ? `-${offer.discountAmount.toFixed(2)} €`
+                          : 'Offert'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {offerPreview && offerPreview.totalDiscount > 0 && (
+                <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <span>Remise promotions</span>
+                  <span className="font-mono">-{offerPreview.totalDiscount.toFixed(2)} €</span>
+                </div>
+              )}
+
               <div className="pt-3 border-t border-border flex items-center justify-between text-base">
                 <span className="font-bold text-foreground">Total à régler</span>
                 <span className="font-extrabold text-primary font-mono text-lg">
-                  {totalPrice.toFixed(2)} €
+                  {(offerPreview ? offerPreview.finalTotal : totalPrice).toFixed(2)} €
                 </span>
               </div>
 

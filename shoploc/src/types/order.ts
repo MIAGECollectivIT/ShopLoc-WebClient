@@ -1,3 +1,5 @@
+import type { AppliedOfferDto } from './offer';
+
 export type OrderStatus =
   'PENDING_PAYMENT' | 'PAID' | 'CANCELLED' | 'DELIVERED' | 'COMPLETED' | 'EXPIRED';
 
@@ -56,4 +58,6 @@ export interface OrderResponse {
   receiptSentAt?: string | null;
   updatedAt?: string | null;
   totalPointsCost?: number;
+  discountAmount?: number;
+  appliedOffers?: AppliedOfferDto[];
 }
