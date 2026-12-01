@@ -3,12 +3,18 @@ import { useAuth } from '@/lib/auth';
 import type { Store } from '@/types/store';
 import { ClientProductCatalog } from '@/components/ClientProductCatalog';
 import { StoreLoyaltyBanner } from '@/components/StoreLoyaltyBanner';
+import { StoreOffersBanner } from '@/components/StoreOffersBanner';
 import { StoreClientGiftsCatalog } from '@/components/StoreClientGiftsCatalog';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const MerchantCatalogDashboard = React.lazy(() =>
   import('@/components/MerchantCatalogDashboard').then((m) => ({
     default: m.MerchantCatalogDashboard,
+  }))
+);
+const MerchantOffersDashboard = React.lazy(() =>
+  import('@/components/MerchantOffersDashboard').then((m) => ({
+    default: m.MerchantOffersDashboard,
   }))
 );
 const MerchantGiftsDashboard = React.lazy(() =>
@@ -48,6 +54,7 @@ import {
   AlertCircle,
   ShoppingBag,
   Crown,
+  Tag,
 } from 'lucide-react';
 
 interface StoreProductsViewProps {
@@ -59,7 +66,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   const [mounted, setMounted] = React.useState(false);
   const [currentStore, setCurrentStore] = React.useState<Store>(store);
   const [viewMode, setViewMode] = React.useState<
-    'merchant' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'client'
+    'merchant' | 'offers' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'client'
   >('merchant');
   const [clientActiveTab, setClientActiveTab] = React.useState<'products' | 'gifts' | 'vfp-gifts'>(
     'products'
@@ -78,6 +85,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
       }
       if (
         param === 'merchant' ||
+        param === 'offers' ||
         param === 'gifts' ||
         param === 'loyalty' ||
         param === 'scan' ||
@@ -90,7 +98,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   }, []);
 
   const handleTabChange = (
-    mode: 'merchant' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'client'
+    mode: 'merchant' | 'offers' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'client'
   ) => {
     setViewMode(mode);
     if (typeof window !== 'undefined') {
@@ -125,6 +133,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   const renderClientStorefront = () => (
     <div className="space-y-6">
       <StoreLoyaltyBanner storeUid={storeUid} onViewGifts={() => setClientActiveTab('gifts')} />
+      <StoreOffersBanner storeUid={storeUid} />
 
       {/* Client view mode switcher (Products vs Gifts) */}
       <div className="flex items-center gap-1.5 p-1 bg-muted/60 rounded-xl border border-border/80 w-fit">
@@ -284,6 +293,19 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
 
             <button
               type="button"
+              onClick={() => handleTabChange('offers')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+                viewMode === 'offers'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
+              }`}
+            >
+              <Tag className="size-4 shrink-0" />
+              <span>Offres &amp; Promos</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleTabChange('gifts')}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
                 viewMode === 'gifts'
@@ -341,6 +363,10 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
       <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
         {viewMode === 'merchant' && (
           <MerchantCatalogDashboard storeUid={storeUid} storeName={store.name} />
+        )}
+
+        {viewMode === 'offers' && (
+          <MerchantOffersDashboard storeUid={storeUid} storeName={store.name} />
         )}
 
         {viewMode === 'gifts' && (
