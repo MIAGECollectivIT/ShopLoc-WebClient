@@ -265,6 +265,30 @@ export async function revokeAdminUser(
 }
 
 /**
+ * Restores a previously revoked user account (cancels revocation).
+ * Only accessible by ADMIN users.
+ */
+
+export async function restoreAdminUser(id: string, authToken?: string): Promise<UserResponse> {
+  const endpoint = getUsersApiEndpoint(`/v1/admin/users/${encodeURIComponent(id)}/restore`);
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Impossible de réactiver l'utilisateur (HTTP ${res.status})`);
+  }
+
+  return await res.json();
+}
+
+/**
  * Retrieves detailed administrative profile of a specific partner merchant.
  * Returns partner details and associated store UIDs.
  */
