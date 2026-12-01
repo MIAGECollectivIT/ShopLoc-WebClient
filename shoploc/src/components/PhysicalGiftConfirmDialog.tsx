@@ -30,7 +30,7 @@ export interface PhysicalGiftConfirmDialogProps {
 }
 
 /**
- * Confirmation modal summarizing selected physical gifts and projected points deduction (SLE-43).
+ * Confirmation modal summarizing selected physical gifts and projected points deduction.
  */
 export function PhysicalGiftConfirmDialog({
   open,

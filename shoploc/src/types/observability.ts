@@ -1,0 +1,60 @@
+export type BenchmarkPeriod = '30d' | '90d' | '180d' | '365d';
+
+export type BenchmarkGranularity = 'DAY' | 'WEEK' | 'MONTH';
+
+export interface BenchmarkMetricsSummary {
+  pointsEarned: number;
+  pointsRedeemed: number;
+  redemptionRatePercent: number;
+  earnTransactionCount: number;
+  redeemTransactionCount: number;
+}
+
+export interface BenchmarkSectorAverage {
+  pointsEarned: number;
+  pointsRedeemed: number;
+  redemptionRatePercent: number;
+  earnTransactionCount: number;
+  redeemTransactionCount: number;
+}
+
+export interface BenchmarkComparison {
+  pointsEarnedDeltaPercent: number | null;
+  pointsRedeemedDeltaPercent: number | null;
+  redemptionRateDeltaPoints: number;
+}
+
+export interface BenchmarkChannelItem {
+  channel: 'PHYSICAL' | 'CLICK_AND_COLLECT' | string;
+  storePointsEarned: number;
+  sectorAvgPointsEarned: number;
+  storePointsRedeemed: number;
+  sectorAvgPointsRedeemed: number;
+}
+
+export interface BenchmarkTimeSeriesPoint {
+  bucket: string;
+  label: string;
+  storePointsEarned: number;
+  sectorAvgPointsEarned: number;
+  storePointsRedeemed: number;
+  sectorAvgPointsRedeemed: number;
+}
+
+export interface StoreBenchmarkResponse {
+  storeUid: string;
+  category: string;
+  period: BenchmarkPeriod | string;
+  granularity: BenchmarkGranularity | string;
+  from: string;
+  to: string;
+  available: boolean;
+  unavailableReason: string | null;
+  sectorStoreCount: number;
+  storeMetrics: BenchmarkMetricsSummary | null;
+  sectorAverage: BenchmarkSectorAverage | null;
+  comparison: BenchmarkComparison | null;
+  channelBreakdown: BenchmarkChannelItem[];
+  timeSeries: BenchmarkTimeSeriesPoint[];
+  lastSyncedAt: string | null;
+}

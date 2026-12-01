@@ -22,7 +22,7 @@ export interface PhysicalGiftSuccessCardProps {
 }
 
 /**
- * Confirmation receipt card displayed after successful physical gift redemption (Story SLE-43).
+ * Confirmation receipt card displayed after successful physical gift redemption.
  */
 export function PhysicalGiftSuccessCard({
   receipt,

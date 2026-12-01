@@ -37,6 +37,11 @@ const MerchantStoreProfileForm = React.lazy(() =>
     default: m.MerchantStoreProfileForm,
   }))
 );
+const MerchantBenchmarkDashboard = React.lazy(() =>
+  import('@/components/MerchantBenchmarkDashboard').then((m) => ({
+    default: m.MerchantBenchmarkDashboard,
+  }))
+);
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ROUTES } from '@/config/routes';
@@ -55,6 +60,7 @@ import {
   ShoppingBag,
   Crown,
   Tag,
+  BarChart3,
 } from 'lucide-react';
 
 interface StoreProductsViewProps {
@@ -66,7 +72,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   const [mounted, setMounted] = React.useState(false);
   const [currentStore, setCurrentStore] = React.useState<Store>(store);
   const [viewMode, setViewMode] = React.useState<
-    'merchant' | 'offers' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'client'
+    'merchant' | 'offers' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'benchmark' | 'client'
   >('merchant');
   const [clientActiveTab, setClientActiveTab] = React.useState<'products' | 'gifts' | 'vfp-gifts'>(
     'products'
@@ -90,6 +96,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
         param === 'loyalty' ||
         param === 'scan' ||
         param === 'profile' ||
+        param === 'benchmark' ||
         param === 'client'
       ) {
         setViewMode(param);
@@ -98,7 +105,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   }, []);
 
   const handleTabChange = (
-    mode: 'merchant' | 'offers' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'client'
+    mode: 'merchant' | 'offers' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'benchmark' | 'client'
   ) => {
     setViewMode(mode);
     if (typeof window !== 'undefined') {
@@ -345,6 +352,19 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
 
             <button
               type="button"
+              onClick={() => handleTabChange('benchmark')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+                viewMode === 'benchmark'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
+              }`}
+            >
+              <BarChart3 className="size-4 shrink-0" />
+              <span>Benchmark &amp; Stats</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleTabChange('scan')}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
                 viewMode === 'scan'
@@ -381,6 +401,15 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
           <MerchantStoreProfileForm
             store={currentStore}
             onStoreUpdated={(updated) => setCurrentStore((prev) => ({ ...prev, ...updated }))}
+          />
+        )}
+
+        {viewMode === 'benchmark' && (
+          <MerchantBenchmarkDashboard
+            storeUid={storeUid}
+            storeName={currentStore.name}
+            storeCategory={currentStore.category}
+            isRevoked={currentStore.status === 'REVOKED'}
           />
         )}
 
