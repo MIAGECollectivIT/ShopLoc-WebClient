@@ -478,6 +478,17 @@ export async function loginUser(credentials: UserLoginRequest): Promise<UserResp
   }
 
   if (res.status === 401 || res.status === 404) {
+    try {
+      const errorJson = await res.json();
+      const serverMessage = errorJson?.message || errorJson?.detail || '';
+      if (typeof serverMessage === 'string' && /r[ée]voqu[ée]|revoked/i.test(serverMessage)) {
+        throw new Error(serverMessage);
+      }
+    } catch (err) {
+      if (err instanceof Error && /r[ée]voqu[ée]|revoked/i.test(err.message)) {
+        throw err;
+      }
+    }
     throw new Error('Identifiants incorrects (email ou mot de passe invalide).');
   }
 
