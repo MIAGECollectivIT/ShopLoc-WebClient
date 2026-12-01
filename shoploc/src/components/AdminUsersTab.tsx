@@ -1,7 +1,8 @@
 import * as React from 'react';
 import type { UserResponse, UserRole } from '@/types/user';
-import { getAdminUsers, unlockAdminUser } from '@/lib/api';
+import { getAdminUsers, unlockAdminUser, restoreAdminUser } from '@/lib/api';
 import { UserProfileEditDialog } from '@/components/UserProfileEditDialog';
+import { AdminRevokeUserModal } from '@/components/AdminRevokeUserModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,8 @@ import {
   CheckCircle2,
   ExternalLink,
   Lock,
+  Ban,
+  RotateCcw,
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 
@@ -91,6 +94,13 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   // Unlock confirmation state
   const [unlockTargetUser, setUnlockTargetUser] = React.useState<UserResponse | null>(null);
   const [isSubmittingUnlock, setIsSubmittingUnlock] = React.useState(false);
+
+  // Revoke modal state
+  const [revokeTargetUser, setRevokeTargetUser] = React.useState<UserResponse | null>(null);
+
+  // Restore confirmation state
+  const [restoreTargetUser, setRestoreTargetUser] = React.useState<UserResponse | null>(null);
+  const [isSubmittingRestore, setIsSubmittingRestore] = React.useState(false);
 
   // Debounce search input by 300ms
   React.useEffect(() => {
@@ -174,6 +184,26 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     }
   };
 
+  // Restore Revoked User Account
+  const handleConfirmRestore = async () => {
+    if (!restoreTargetUser) return;
+    setIsSubmittingRestore(true);
+    try {
+      await restoreAdminUser(restoreTargetUser.id);
+      setActionSuccessMessage(
+        `Le compte de ${restoreTargetUser.firstName} ${restoreTargetUser.lastName} a été réactivé.`
+      );
+      setRestoreTargetUser(null);
+      await fetchUsers();
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Erreur lors de la réactivation du compte utilisateur.'
+      );
+    } finally {
+      setIsSubmittingRestore(false);
+    }
+  };
+
   const getRoleBadge = (role: UserRole) => {
     switch (role) {
       case 'ADMIN':
@@ -202,6 +232,18 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   };
 
   const getStatusBadge = (user: UserResponse) => {
+    if (user.isRevoked) {
+      return (
+        <Badge
+          variant="destructive"
+          className="text-[10px] uppercase font-semibold flex items-center gap-1"
+          title={user.revocationReason || undefined}
+        >
+          <Ban className="size-2.5" />
+          Révoqué
+        </Badge>
+      );
+    }
     if (user.isLocked) {
       return (
         <Badge
@@ -454,7 +496,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                           <span>Modifier</span>
                         </Button>
 
-                        {user.isLocked && (
+                        {user.isLocked && !user.isRevoked && (
                           <Button
                             variant="secondary"
                             size="sm"
@@ -464,6 +506,32 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                           >
                             <Unlock className="size-3.5" />
                             <span>Débloquer</span>
+                          </Button>
+                        )}
+
+                        {user.role !== 'ADMIN' && !user.isRevoked && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRevokeTargetUser(user)}
+                            className="h-8 px-2.5 text-xs gap-1 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                            title="Révoquer le compte"
+                          >
+                            <Ban className="size-3.5" />
+                            <span>Révoquer</span>
+                          </Button>
+                        )}
+
+                        {user.role !== 'ADMIN' && user.isRevoked && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRestoreTargetUser(user)}
+                            className="h-8 px-2.5 text-xs gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400"
+                            title="Annuler la révocation et réactiver le compte"
+                          >
+                            <RotateCcw className="size-3.5" />
+                            <span>Réactiver</span>
                           </Button>
                         )}
                       </div>
@@ -606,6 +674,74 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
               className="bg-amber-600 hover:bg-amber-700 text-white"
             >
               {isSubmittingUnlock ? 'Déverrouillage...' : 'Confirmer le déverrouillage'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Revoke User Modal */}
+      <AdminRevokeUserModal
+        open={!!revokeTargetUser}
+        onOpenChange={(open) => !open && setRevokeTargetUser(null)}
+        user={revokeTargetUser}
+        onSuccess={(_, summaryMessage) => {
+          setActionSuccessMessage(summaryMessage);
+          fetchUsers();
+        }}
+      />
+
+      {/* Restore Revoked User Confirmation Modal */}
+      <Dialog
+        open={!!restoreTargetUser}
+        onOpenChange={(open) => !open && !isSubmittingRestore && setRestoreTargetUser(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+              <RotateCcw className="size-5" />
+              Réactiver le compte utilisateur
+            </DialogTitle>
+            <DialogDescription className="space-y-2 pt-2">
+              <p>
+                Voulez-vous annuler la révocation du compte de{' '}
+                <strong className="text-foreground">
+                  {restoreTargetUser?.firstName} {restoreTargetUser?.lastName}
+                </strong>{' '}
+                ({restoreTargetUser?.email}) ?
+              </p>
+              {restoreTargetUser?.revocationReason && (
+                <p className="text-xs text-muted-foreground">
+                  Motif initial :{' '}
+                  <span className="text-foreground font-medium">
+                    {restoreTargetUser.revocationReason}
+                  </span>
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                L&apos;utilisateur pourra immédiatement se reconnecter à la plateforme. Les
+                commerces précédemment réaffectés ou révoqués restent en l&apos;état.
+              </p>
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setRestoreTargetUser(null)}
+              disabled={isSubmittingRestore}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleConfirmRestore}
+              disabled={isSubmittingRestore}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {isSubmittingRestore ? 'Réactivation...' : 'Confirmer la réactivation'}
             </Button>
           </DialogFooter>
         </DialogContent>

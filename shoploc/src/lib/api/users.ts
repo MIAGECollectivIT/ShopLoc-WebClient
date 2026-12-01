@@ -6,6 +6,7 @@ import type {
   AuthResponse,
   UserRole,
   AdminUserUpdateRequest,
+  AdminRevokeUserRequest,
   AdminUserPageResponse,
   VehicleResponse,
   CustomerIdentificationResponse,
@@ -234,6 +235,60 @@ export async function unlockAdminUser(id: string, authToken?: string): Promise<U
 }
 
 /**
+ * Permanently revokes a user account (blocks login and invalidates active JWT sessions).
+ * Only accessible by ADMIN users.
+ */
+
+export async function revokeAdminUser(
+  id: string,
+  payload?: AdminRevokeUserRequest,
+  authToken?: string
+): Promise<UserResponse> {
+  const endpoint = getUsersApiEndpoint(`/v1/admin/users/${encodeURIComponent(id)}/revoke`);
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload ?? {}),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Impossible de révoquer l'utilisateur (HTTP ${res.status})`);
+  }
+
+  return await res.json();
+}
+
+/**
+ * Restores a previously revoked user account (cancels revocation).
+ * Only accessible by ADMIN users.
+ */
+
+export async function restoreAdminUser(id: string, authToken?: string): Promise<UserResponse> {
+  const endpoint = getUsersApiEndpoint(`/v1/admin/users/${encodeURIComponent(id)}/restore`);
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Impossible de réactiver l'utilisateur (HTTP ${res.status})`);
+  }
+
+  return await res.json();
+}
+
+/**
  * Retrieves detailed administrative profile of a specific partner merchant.
  * Returns partner details and associated store UIDs.
  */
@@ -447,6 +502,17 @@ export async function loginUser(credentials: UserLoginRequest): Promise<UserResp
   }
 
   if (res.status === 401 || res.status === 404) {
+    try {
+      const errorJson = await res.json();
+      const serverMessage = errorJson?.message || errorJson?.detail || '';
+      if (typeof serverMessage === 'string' && /r[ée]voqu[ée]|revoked/i.test(serverMessage)) {
+        throw new Error(serverMessage);
+      }
+    } catch (err) {
+      if (err instanceof Error && /r[ée]voqu[ée]|revoked/i.test(err.message)) {
+        throw err;
+      }
+    }
     throw new Error('Identifiants incorrects (email ou mot de passe invalide).');
   }
 
