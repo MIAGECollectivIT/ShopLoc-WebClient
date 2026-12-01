@@ -604,7 +604,14 @@ export async function redeemPhysicalGifts(
     throw new Error('Authentification requise pour valider la remise de cadeaux.');
   }
   if (res.status === 403) {
-    throw new Error("Accès refusé : vous n'êtes pas autorisé à valider des lots pour ce commerce.");
+    let forbiddenDetail =
+      "Accès refusé : vous n'êtes pas autorisé à valider des lots pour ce commerce.";
+    try {
+      const errorJson = await res.json();
+      if (errorJson.detail) forbiddenDetail = errorJson.detail;
+      else if (errorJson.message) forbiddenDetail = errorJson.message;
+    } catch {}
+    throw new Error(forbiddenDetail);
   }
   if (res.status === 404) {
     throw new Error('Commerce ou cadeau introuvable.');
