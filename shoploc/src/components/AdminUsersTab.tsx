@@ -2,6 +2,7 @@ import * as React from 'react';
 import type { UserResponse, UserRole } from '@/types/user';
 import { getAdminUsers, unlockAdminUser } from '@/lib/api';
 import { UserProfileEditDialog } from '@/components/UserProfileEditDialog';
+import { AdminRevokeUserModal } from '@/components/AdminRevokeUserModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Lock,
+  Ban,
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 
@@ -91,6 +93,9 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   // Unlock confirmation state
   const [unlockTargetUser, setUnlockTargetUser] = React.useState<UserResponse | null>(null);
   const [isSubmittingUnlock, setIsSubmittingUnlock] = React.useState(false);
+
+  // Revoke modal state
+  const [revokeTargetUser, setRevokeTargetUser] = React.useState<UserResponse | null>(null);
 
   // Debounce search input by 300ms
   React.useEffect(() => {
@@ -202,6 +207,18 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   };
 
   const getStatusBadge = (user: UserResponse) => {
+    if (user.isRevoked) {
+      return (
+        <Badge
+          variant="destructive"
+          className="text-[10px] uppercase font-semibold flex items-center gap-1"
+          title={user.revocationReason || undefined}
+        >
+          <Ban className="size-2.5" />
+          Révoqué
+        </Badge>
+      );
+    }
     if (user.isLocked) {
       return (
         <Badge
@@ -454,7 +471,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                           <span>Modifier</span>
                         </Button>
 
-                        {user.isLocked && (
+                        {user.isLocked && !user.isRevoked && (
                           <Button
                             variant="secondary"
                             size="sm"
@@ -464,6 +481,19 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                           >
                             <Unlock className="size-3.5" />
                             <span>Débloquer</span>
+                          </Button>
+                        )}
+
+                        {user.role !== 'ADMIN' && !user.isRevoked && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRevokeTargetUser(user)}
+                            className="h-8 px-2.5 text-xs gap-1 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                            title="Révoquer le compte"
+                          >
+                            <Ban className="size-3.5" />
+                            <span>Révoquer</span>
                           </Button>
                         )}
                       </div>
@@ -610,6 +640,17 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Revoke User Modal */}
+      <AdminRevokeUserModal
+        open={!!revokeTargetUser}
+        onOpenChange={(open) => !open && setRevokeTargetUser(null)}
+        user={revokeTargetUser}
+        onSuccess={(_, summaryMessage) => {
+          setActionSuccessMessage(summaryMessage);
+          fetchUsers();
+        }}
+      />
     </div>
   );
 }

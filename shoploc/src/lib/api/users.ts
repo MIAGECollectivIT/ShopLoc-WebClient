@@ -6,6 +6,7 @@ import type {
   AuthResponse,
   UserRole,
   AdminUserUpdateRequest,
+  AdminRevokeUserRequest,
   AdminUserPageResponse,
   VehicleResponse,
   CustomerIdentificationResponse,
@@ -228,6 +229,36 @@ export async function unlockAdminUser(id: string, authToken?: string): Promise<U
     throw new Error(
       err.message || `Impossible de déverrouiller l'utilisateur (HTTP ${res.status})`
     );
+  }
+
+  return await res.json();
+}
+
+/**
+ * Permanently revokes a user account (blocks login and invalidates active JWT sessions).
+ * Only accessible by ADMIN users.
+ */
+
+export async function revokeAdminUser(
+  id: string,
+  payload?: AdminRevokeUserRequest,
+  authToken?: string
+): Promise<UserResponse> {
+  const endpoint = getUsersApiEndpoint(`/v1/admin/users/${encodeURIComponent(id)}/revoke`);
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload ?? {}),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Impossible de révoquer l'utilisateur (HTTP ${res.status})`);
   }
 
   return await res.json();
