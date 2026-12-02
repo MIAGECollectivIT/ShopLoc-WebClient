@@ -2,9 +2,16 @@ export type BenchmarkPeriod = '30d' | '90d' | '180d' | '365d';
 
 export type BenchmarkGranularity = 'DAY' | 'WEEK' | 'MONTH';
 
+export interface BenchmarkLoyaltyRate {
+  euroAmount: number;
+  pointsReward: number;
+}
+
 export interface BenchmarkMetricsSummary {
   pointsEarned: number;
   pointsRedeemed: number;
+  pointsEarnedEuroValue?: number;
+  pointsRedeemedEuroValue?: number;
   redemptionRatePercent: number;
   earnTransactionCount: number;
   redeemTransactionCount: number;
@@ -51,6 +58,7 @@ export interface StoreBenchmarkResponse {
   available: boolean;
   unavailableReason: string | null;
   sectorStoreCount: number;
+  loyaltyRate?: BenchmarkLoyaltyRate | null;
   storeMetrics: BenchmarkMetricsSummary | null;
   sectorAverage: BenchmarkSectorAverage | null;
   comparison: BenchmarkComparison | null;

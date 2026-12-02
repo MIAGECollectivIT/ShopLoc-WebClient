@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, XAxis, YAxis } from 'recharts';
 import { getStoreBenchmark } from '@/lib/api/observability';
 import { clearClientApiCache } from '@/lib/api/core';
+import { calculatePointsEuroEquivalent } from '@/lib/validation/loyalty';
 import type { BenchmarkPeriod, StoreBenchmarkResponse } from '@/types/observability';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +20,7 @@ import {
   ArrowUpRight,
   BarChart3,
   Coins,
+  Euro,
   Gift,
   Lock,
   Minus,
@@ -81,6 +83,15 @@ function formatNumber(value: number, maxDecimals = 1): string {
   return value.toLocaleString('fr-FR', {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxDecimals,
+  });
+}
+
+function formatCurrency(value: number): string {
+  return value.toLocaleString('fr-FR', {
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
 }
 
@@ -178,6 +189,38 @@ export function MerchantBenchmarkDashboard({
     }));
   }, [data?.channelBreakdown]);
 
+  const loyaltyRate = React.useMemo(
+    () => ({
+      euroAmount: data?.loyaltyRate?.euroAmount ?? 1,
+      pointsReward: data?.loyaltyRate?.pointsReward ?? 1,
+    }),
+    [data?.loyaltyRate]
+  );
+
+  const storeEarnedEuroValue = React.useMemo(() => {
+    if (!data?.storeMetrics) return 0;
+    if (typeof data.storeMetrics.pointsEarnedEuroValue === 'number') {
+      return data.storeMetrics.pointsEarnedEuroValue;
+    }
+    return calculatePointsEuroEquivalent(
+      loyaltyRate.euroAmount,
+      loyaltyRate.pointsReward,
+      data.storeMetrics.pointsEarned
+    );
+  }, [data?.storeMetrics, loyaltyRate]);
+
+  const storeRedeemedEuroValue = React.useMemo(() => {
+    if (!data?.storeMetrics) return 0;
+    if (typeof data.storeMetrics.pointsRedeemedEuroValue === 'number') {
+      return data.storeMetrics.pointsRedeemedEuroValue;
+    }
+    return calculatePointsEuroEquivalent(
+      loyaltyRate.euroAmount,
+      loyaltyRate.pointsReward,
+      data.storeMetrics.pointsRedeemed
+    );
+  }, [data?.storeMetrics, loyaltyRate]);
+
   return (
     <div className="space-y-6">
       {/* Header & Period Controls */}
@@ -264,6 +307,7 @@ export function MerchantBenchmarkDashboard({
               <Skeleton key={idx} className="h-32 w-full rounded-xl" />
             ))}
           </div>
+          <Skeleton className="h-36 w-full rounded-xl" />
           <Skeleton className="h-80 w-full rounded-xl" />
         </div>
       )}
@@ -431,6 +475,74 @@ export function MerchantBenchmarkDashboard({
                 </CardContent>
               </Card>
             </div>
+
+            {/* Store-Specific Euro Value Indicator */}
+            <Card className="border-border/80 bg-card shadow-xs">
+              <CardHeader className="p-4 sm:p-5 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <CardTitle className="text-sm sm:text-base font-semibold flex items-center gap-2">
+                    <Euro className="size-4 text-primary" />
+                    <span>Valeur en euros des points du commerce</span>
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Équivalent monétaire des points distribués et consommés dans{' '}
+                    <span className="font-medium text-foreground">{storeName}</span>, calculé selon
+                    votre barème de fidélité.
+                  </CardDescription>
+                </div>
+                <Badge
+                  variant="secondary"
+                  className="text-xs font-medium w-fit shrink-0 gap-1.5 py-1 px-2.5"
+                >
+                  <span>
+                    Barème du commerce : {formatCurrency(loyaltyRate.euroAmount)} ={' '}
+                    {formatNumber(loyaltyRate.pointsReward)}{' '}
+                    {loyaltyRate.pointsReward > 1 ? 'pts' : 'pt'}
+                  </span>
+                </Badge>
+              </CardHeader>
+              <CardContent className="p-4 sm:p-5 pt-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Points distribués (valeur en €)
+                      </span>
+                      <Coins className="size-4 text-emerald-600 dark:text-emerald-400" />
+                    </div>
+                    <div className="text-2xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400">
+                      {formatCurrency(storeEarnedEuroValue)}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Équivalent de{' '}
+                      <span className="font-semibold text-foreground">
+                        {formatNumber(data.storeMetrics.pointsEarned)} pts
+                      </span>{' '}
+                      distribués sur la période
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Points consommés (valeur en €)
+                      </span>
+                      <Gift className="size-4 text-indigo-600 dark:text-indigo-400" />
+                    </div>
+                    <div className="text-2xl font-bold tracking-tight text-indigo-700 dark:text-indigo-400">
+                      {formatCurrency(storeRedeemedEuroValue)}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Équivalent de{' '}
+                      <span className="font-semibold text-foreground">
+                        {formatNumber(data.storeMetrics.pointsRedeemed)} pts
+                      </span>{' '}
+                      consommés sur la période
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
 
             {/* Comparative Time Series Chart */}
             <Card className="border-border/80 bg-card shadow-xs">
