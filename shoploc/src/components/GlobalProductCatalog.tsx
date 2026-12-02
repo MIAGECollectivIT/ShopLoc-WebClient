@@ -3,8 +3,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ProductImage } from '@/components/ProductImage';
 import { CatalogItemCard, CatalogStockBadge } from '@/components/CatalogItemCard';
-import { getStores, getStoreProducts } from '@/lib/api';
+import {
+  ProductPriceSlot,
+  ProductPromoBadges,
+  getProductOfferSummary,
+} from '@/components/ProductPromoBadges';
+import { getStores, getStoreProducts, getStoreOffers } from '@/lib/api';
 import type { Store } from '@/types/store';
+import type { StoreOffer } from '@/types/offer';
 import { type Product, getStockStatus } from '@/types/product';
 import { useCart } from '@/hooks/useCart';
 import { ROUTES } from '@/config/routes';
@@ -29,6 +35,7 @@ export function GlobalProductCatalog() {
   const { addItem, items: cartItems } = useCart();
   const [stores, setStores] = React.useState<Store[]>([]);
   const [products, setProducts] = React.useState<ProductWithStore[]>([]);
+  const [offersByStore, setOffersByStore] = React.useState<Record<string, StoreOffer[]>>({});
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -56,25 +63,42 @@ export function GlobalProductCatalog() {
         setStores(fetchedStores);
 
         const storeProductsPromises = fetchedStores.map(async (st) => {
-          if (!st.uid) return [];
+          if (!st.uid)
+            return { storeUid: '', products: [] as ProductWithStore[], offers: [] as StoreOffer[] };
           try {
-            const storeProducts = await getStoreProducts(st.uid);
-            return storeProducts.map((p) => ({
-              ...p,
-              storeName: st.name,
-              storeAddress: st.address,
+            const [storeProducts, storeOffers] = await Promise.all([
+              getStoreProducts(st.uid),
+              getStoreOffers(st.uid, false).catch(() => [] as StoreOffer[]),
+            ]);
+            return {
               storeUid: st.uid,
-            }));
+              offers: storeOffers,
+              products: storeProducts.map((p) => ({
+                ...p,
+                storeName: st.name,
+                storeAddress: st.address,
+                storeUid: st.uid,
+              })),
+            };
           } catch {
-            return [];
+            return {
+              storeUid: st.uid,
+              products: [] as ProductWithStore[],
+              offers: [] as StoreOffer[],
+            };
           }
         });
 
-        const nested = await Promise.all(storeProductsPromises);
-        const flattened = nested.flat();
+        const results = await Promise.all(storeProductsPromises);
+        const flattened = results.flatMap((r) => r.products);
+        const offersMap: Record<string, StoreOffer[]> = {};
+        results.forEach((r) => {
+          if (r.storeUid) offersMap[r.storeUid] = r.offers;
+        });
 
         if (isMounted) {
           setProducts(flattened);
+          setOffersByStore(offersMap);
           const initialQty: Record<string, number> = {};
           flattened.forEach((p) => {
             initialQty[p.uid] = p.stockQuantity > 0 ? 1 : 0;
@@ -301,6 +325,11 @@ export function GlobalProductCatalog() {
             const isAvailable = product.stockQuantity > 0;
             const isMaxInCart = isAvailable && remainingStock === 0;
             const selectedQty = Math.min(remainingStock || 1, quantities[product.uid] || 1);
+            const storeOffers = offersByStore[product.storeUid] ?? [];
+            const { productDiscounts, freeGiftOffers, directPromoPrice } = getProductOfferSummary(
+              product,
+              storeOffers
+            );
 
             return (
               <CatalogItemCard
@@ -317,21 +346,25 @@ export function GlobalProductCatalog() {
                 }
                 topRightBadge={<CatalogStockBadge status={status} stock={product.stockQuantity} />}
                 eyebrow={
-                  <a
-                    href={ROUTES.storeDetail(product.storeUid)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline transition-colors"
-                    title="Voir le magasin"
-                  >
-                    <StoreIcon className="size-3 text-primary" />
-                    <span className="truncate max-w-[200px]">{product.storeName}</span>
-                    <ExternalLink className="size-2.5 opacity-60" />
-                  </a>
+                  <div className="space-y-1.5">
+                    <a
+                      href={ROUTES.storeDetail(product.storeUid)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline transition-colors"
+                      title="Voir le magasin"
+                    >
+                      <StoreIcon className="size-3 text-primary" />
+                      <span className="truncate max-w-[200px]">{product.storeName}</span>
+                      <ExternalLink className="size-2.5 opacity-60" />
+                    </a>
+                    <ProductPromoBadges
+                      productDiscounts={productDiscounts}
+                      freeGiftOffers={freeGiftOffers}
+                    />
+                  </div>
                 }
                 title={product.name}
                 valueSlot={
-                  <span className="font-bold text-base text-primary whitespace-nowrap">
-                    {product.price.toFixed(2)} €
-                  </span>
+                  <ProductPriceSlot price={product.price} directPromoPrice={directPromoPrice} />
                 }
                 description={product.description}
                 footer={

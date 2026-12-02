@@ -4,21 +4,15 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ProductImage } from '@/components/ProductImage';
 import { CatalogItemCard, CatalogStockBadge } from '@/components/CatalogItemCard';
+import {
+  ProductPriceSlot,
+  ProductPromoBadges,
+  getProductOfferSummary,
+} from '@/components/ProductPromoBadges';
 import { getStoreProducts, getStoreOffers } from '@/lib/api';
 import { type Product, getStockStatus } from '@/types/product';
 import type { StoreOffer } from '@/types/offer';
-import {
-  ShoppingBag,
-  Search,
-  Package,
-  AlertCircle,
-  Plus,
-  Minus,
-  Check,
-  Tag,
-  Crown,
-  Gift,
-} from 'lucide-react';
+import { ShoppingBag, Search, Package, AlertCircle, Plus, Minus, Check } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
 import type { CartItem } from '@/types/cart';
 import { CART_STORAGE_KEY } from '@/lib/cart';
@@ -276,62 +270,17 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
             const isMaxInCart = isAvailable && remainingStock === 0;
             const selectedQty = Math.min(remainingStock || 1, quantities[product.uid] || 1);
 
-            const productDiscounts = offers.filter(
-              (o) =>
-                o.active && o.targetProductUid === product.uid && o.offerType !== 'FREE_PRODUCT'
+            const { productDiscounts, freeGiftOffers, directPromoPrice } = getProductOfferSummary(
+              product,
+              offers
             );
-            const freeGiftOffers = offers.filter(
-              (o) => o.active && o.freeProductUid === product.uid && o.offerType === 'FREE_PRODUCT'
-            );
-            const primaryDiscount = productDiscounts[0];
-            const directPromoPrice =
-              primaryDiscount &&
-              primaryDiscount.targetProfile === 'ALL' &&
-              primaryDiscount.minCartAmount == null &&
-              primaryDiscount.minItemsCount == null &&
-              primaryDiscount.discountValue != null
-                ? primaryDiscount.offerType === 'PERCENTAGE_DISCOUNT'
-                  ? Math.max(0, product.price * (1 - primaryDiscount.discountValue / 100))
-                  : Math.max(0, product.price - primaryDiscount.discountValue)
-                : null;
 
             const promoEyebrow =
               productDiscounts.length > 0 || freeGiftOffers.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {productDiscounts.map((offer) => (
-                    <Badge
-                      key={offer.uid}
-                      className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1 text-[10px] px-2 py-0.5 font-semibold"
-                    >
-                      <Tag className="size-2.5" />
-                      <span>
-                        {offer.offerType === 'PERCENTAGE_DISCOUNT'
-                          ? `-${offer.discountValue}%`
-                          : `-${Number(offer.discountValue ?? 0).toFixed(2)} €`}
-                        {offer.minCartAmount != null ? ` dès ${offer.minCartAmount} €` : ''}
-                        {offer.minItemsCount != null ? ` dès ${offer.minItemsCount} art.` : ''}
-                      </span>
-                      {offer.targetProfile === 'VFP_ONLY' && (
-                        <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 font-bold ml-0.5">
-                          <Crown className="size-2.5" />
-                          VFP
-                        </span>
-                      )}
-                    </Badge>
-                  ))}
-                  {freeGiftOffers.map((offer) => (
-                    <Badge
-                      key={offer.uid}
-                      className="bg-primary/15 text-primary border-primary/30 gap-1 text-[10px] px-2 py-0.5 font-semibold"
-                    >
-                      <Gift className="size-2.5" />
-                      <span>{offer.title}</span>
-                      {offer.targetProfile === 'VFP_ONLY' && (
-                        <Crown className="size-2.5 text-amber-500 ml-0.5" />
-                      )}
-                    </Badge>
-                  ))}
-                </div>
+                <ProductPromoBadges
+                  productDiscounts={productDiscounts}
+                  freeGiftOffers={freeGiftOffers}
+                />
               ) : undefined;
 
             return (
@@ -351,20 +300,7 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
                 eyebrow={promoEyebrow}
                 title={product.name}
                 valueSlot={
-                  directPromoPrice !== null ? (
-                    <div className="flex flex-col items-end whitespace-nowrap">
-                      <span className="text-[11px] line-through text-muted-foreground">
-                        {product.price.toFixed(2)} €
-                      </span>
-                      <span className="font-bold text-base text-emerald-600 dark:text-emerald-400">
-                        {directPromoPrice.toFixed(2)} €
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="font-bold text-base text-primary whitespace-nowrap">
-                      {product.price.toFixed(2)} €
-                    </span>
-                  )
+                  <ProductPriceSlot price={product.price} directPromoPrice={directPromoPrice} />
                 }
                 description={product.description}
                 footer={
