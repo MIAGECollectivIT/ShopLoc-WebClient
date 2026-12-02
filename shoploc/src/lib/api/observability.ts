@@ -7,10 +7,15 @@ import { fetchWithTimeout, getApiEndpoint } from './core';
  */
 export async function getStoreBenchmark(
   storeUid: string,
-  period: BenchmarkPeriod = '90d'
+  period: BenchmarkPeriod = '90d',
+  comparisonCategory?: string
 ): Promise<StoreBenchmarkResponse> {
+  const params = new URLSearchParams({ period });
+  if (comparisonCategory && comparisonCategory.trim() !== '') {
+    params.set('comparisonCategory', comparisonCategory.trim());
+  }
   const endpoint = getApiEndpoint(
-    `/v1/observability/stores/${encodeURIComponent(storeUid)}/benchmark?period=${encodeURIComponent(period)}`
+    `/v1/observability/stores/${encodeURIComponent(storeUid)}/benchmark?${params.toString()}`
   );
 
   const response = await fetchWithTimeout(endpoint, {

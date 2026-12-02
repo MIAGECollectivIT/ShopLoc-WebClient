@@ -9,6 +9,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+} from '@/components/ui/select';
+import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
@@ -22,13 +31,19 @@ import {
   Coins,
   Euro,
   Gift,
+  Globe,
+  Layers,
   Lock,
   Minus,
   Percent,
   RefreshCw,
   ShieldCheck,
+  Store,
   TrendingUp,
 } from 'lucide-react';
+
+const OWN_CATEGORY_VALUE = '__OWN__';
+const ALL_STORES_VALUE = 'ALL';
 
 interface MerchantBenchmarkDashboardProps {
   storeUid: string;
@@ -137,21 +152,28 @@ export function MerchantBenchmarkDashboard({
   isRevoked = false,
 }: MerchantBenchmarkDashboardProps) {
   const [period, setPeriod] = React.useState<BenchmarkPeriod>('90d');
+  const [comparisonSelection, setComparisonSelection] = React.useState<string>(OWN_CATEGORY_VALUE);
+  const [availableCategories, setAvailableCategories] = React.useState<string[]>([]);
   const [metricFocus, setMetricFocus] = React.useState<'earned' | 'redeemed'>('earned');
   const [data, setData] = React.useState<StoreBenchmarkResponse | null>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [error, setError] = React.useState<string | null>(null);
 
   const loadBenchmark = React.useCallback(
-    async (selectedPeriod: BenchmarkPeriod, bypassCache = false) => {
+    async (selectedPeriod: BenchmarkPeriod, selectedComparison: string, bypassCache = false) => {
       setIsLoading(true);
       setError(null);
       try {
         if (bypassCache) {
           clearClientApiCache();
         }
-        const response = await getStoreBenchmark(storeUid, selectedPeriod);
+        const comparisonParam =
+          selectedComparison === OWN_CATEGORY_VALUE ? undefined : selectedComparison;
+        const response = await getStoreBenchmark(storeUid, selectedPeriod, comparisonParam);
         setData(response);
+        if (response.availableCategories && response.availableCategories.length > 0) {
+          setAvailableCategories(response.availableCategories);
+        }
       } catch (err: unknown) {
         setError(
           err instanceof Error
@@ -166,8 +188,79 @@ export function MerchantBenchmarkDashboard({
   );
 
   React.useEffect(() => {
-    void loadBenchmark(period);
-  }, [loadBenchmark, period]);
+    void loadBenchmark(period, comparisonSelection);
+  }, [loadBenchmark, period, comparisonSelection]);
+
+  const ownCategory = data?.category ?? storeCategory ?? 'Ma typologie';
+
+  const otherCategories = React.useMemo(
+    () =>
+      availableCategories.filter(
+        (cat) => cat.trim().toLowerCase() !== ownCategory.trim().toLowerCase()
+      ),
+    [availableCategories, ownCategory]
+  );
+
+  const effectiveScope = React.useMemo(() => {
+    if (data?.comparisonScope) return data.comparisonScope;
+    if (comparisonSelection === ALL_STORES_VALUE) return 'ALL';
+    if (comparisonSelection === OWN_CATEGORY_VALUE) return 'OWN_CATEGORY';
+    return 'OTHER_CATEGORY';
+  }, [data?.comparisonScope, comparisonSelection]);
+
+  const effectiveComparisonLabel = React.useMemo(() => {
+    if (effectiveScope === 'ALL') return 'Ensemble des commerces';
+    if (effectiveScope === 'OTHER_CATEGORY') {
+      return data?.comparisonCategory ?? comparisonSelection;
+    }
+    return ownCategory;
+  }, [effectiveScope, data?.comparisonCategory, comparisonSelection, ownCategory]);
+
+  const selectedTriggerLabel = React.useMemo(() => {
+    if (comparisonSelection === ALL_STORES_VALUE) return 'Ensemble des commerces';
+    if (comparisonSelection === OWN_CATEGORY_VALUE) return `Ma typologie (${ownCategory})`;
+    return comparisonSelection;
+  }, [comparisonSelection, ownCategory]);
+
+  const referenceShortLabel =
+    effectiveScope === 'ALL'
+      ? 'Moy. réseau'
+      : effectiveScope === 'OTHER_CATEGORY'
+        ? `Moy. ${effectiveComparisonLabel}`
+        : 'Moy. secteur';
+
+  const referenceLongLabel =
+    effectiveScope === 'ALL'
+      ? 'Moyenne du réseau'
+      : effectiveScope === 'OTHER_CATEGORY'
+        ? `Moyenne (${effectiveComparisonLabel})`
+        : 'Moyenne du secteur';
+
+  const trendChartConfig = React.useMemo<ChartConfig>(
+    () => ({
+      ...TREND_CHART_CONFIG,
+      sectorAvg: {
+        label: referenceLongLabel,
+        color: '#6366f1',
+      },
+    }),
+    [referenceLongLabel]
+  );
+
+  const channelChartConfig = React.useMemo<ChartConfig>(
+    () => ({
+      ...CHANNEL_CHART_CONFIG,
+      sectorAvgPointsEarned: {
+        label: `Distribués (${referenceShortLabel})`,
+        color: '#6ee7b7',
+      },
+      sectorAvgPointsRedeemed: {
+        label: `Utilisés (${referenceShortLabel})`,
+        color: '#a5b4fc',
+      },
+    }),
+    [referenceShortLabel]
+  );
 
   const trendSeries = React.useMemo(() => {
     if (!data?.timeSeries) return [];
@@ -223,68 +316,174 @@ export function MerchantBenchmarkDashboard({
 
   return (
     <div className="space-y-6">
-      {/* Header & Period Controls */}
+      {/* Header, Comparison Dimension & Period Controls */}
       <Card className="border-border/80 bg-card shadow-xs">
-        <CardHeader className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
-                <BarChart3 className="size-5 text-primary" />
-                <span>Benchmark sectoriel anonymisé</span>
-              </CardTitle>
-              <Badge variant="secondary" className="text-xs font-medium">
-                {data?.category ?? storeCategory ?? 'Typologie'}
-              </Badge>
-              {data?.available && (
-                <Badge
-                  variant="outline"
-                  className="text-xs gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                >
-                  <ShieldCheck className="size-3.5" />
-                  <span>{data.sectorStoreCount} commerces actifs anonymisés</span>
+        <CardHeader className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
+                  <BarChart3 className="size-5 text-primary" />
+                  <span>Benchmark sectoriel anonymisé</span>
+                </CardTitle>
+                <Badge variant="secondary" className="text-xs font-medium">
+                  {ownCategory}
                 </Badge>
-              )}
+                {effectiveScope !== 'OWN_CATEGORY' && (
+                  <Badge
+                    variant="outline"
+                    className="text-xs gap-1 border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-400"
+                  >
+                    {effectiveScope === 'ALL' ? (
+                      <Globe className="size-3.5" />
+                    ) : (
+                      <Layers className="size-3.5" />
+                    )}
+                    <span>vs {effectiveComparisonLabel}</span>
+                  </Badge>
+                )}
+                {data?.available && (
+                  <Badge
+                    variant="outline"
+                    className="text-xs gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  >
+                    <ShieldCheck className="size-3.5" />
+                    <span>{data.sectorStoreCount} commerces actifs anonymisés</span>
+                  </Badge>
+                )}
+              </div>
+              <CardDescription className="text-xs sm:text-sm">
+                Comparez la distribution et l&apos;utilisation de points fidélité de{' '}
+                <span className="font-medium text-foreground">{storeName}</span>{' '}
+                {effectiveScope === 'ALL' ? (
+                  <>à la moyenne de l&apos;ensemble des commerces actifs du réseau.</>
+                ) : effectiveScope === 'OTHER_CATEGORY' ? (
+                  <>
+                    à la moyenne anonymisée de la typologie{' '}
+                    <span className="font-medium text-foreground">{effectiveComparisonLabel}</span>.
+                  </>
+                ) : (
+                  <>à la moyenne sectorielle de votre catégorie.</>
+                )}
+              </CardDescription>
             </div>
-            <CardDescription className="text-xs sm:text-sm">
-              Comparez la distribution et l&apos;utilisation de points fidélité de{' '}
-              <span className="font-medium text-foreground">{storeName}</span> à la moyenne
-              sectorielle de votre catégorie.
-            </CardDescription>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Sélection de la période d'analyse"
+                className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border/80"
+              >
+                {PERIOD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setPeriod(opt.value)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                      period === opt.value
+                        ? 'bg-background text-foreground font-semibold shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isLoading}
+                onClick={() => void loadBenchmark(period, comparisonSelection, true)}
+                className="h-8 text-xs gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className={`size-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                <span>Actualiser</span>
+              </Button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label="Sélection de la période d'analyse"
-              className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border/80"
-            >
-              {PERIOD_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setPeriod(opt.value)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                    period === opt.value
-                      ? 'bg-background text-foreground font-semibold shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          {/* Comparison Dimension Selector */}
+          <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Layers className="size-4 text-primary shrink-0" />
+              <span className="font-medium text-foreground">Point de comparaison :</span>
+              <span className="hidden md:inline">
+                Comparez votre commerce à votre typologie, à une autre typologie ou à tout le
+                réseau.
+              </span>
             </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isLoading}
-              onClick={() => void loadBenchmark(period, true)}
-              className="h-8 text-xs gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className={`size-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              <span>Actualiser</span>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Select
+                value={comparisonSelection}
+                onValueChange={(value) => {
+                  if (value) {
+                    setComparisonSelection(value);
+                  }
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Sélectionner le point de comparaison"
+                  className="h-9 min-w-[230px] sm:min-w-[260px] bg-background text-xs font-medium"
+                >
+                  <span className="flex items-center gap-2 truncate text-left flex-1">
+                    {comparisonSelection === ALL_STORES_VALUE ? (
+                      <Globe className="size-3.5 text-primary shrink-0" />
+                    ) : (
+                      <Store className="size-3.5 text-primary shrink-0" />
+                    )}
+                    <span className="truncate">{selectedTriggerLabel}</span>
+                  </span>
+                </SelectTrigger>
+                <SelectContent
+                  side="bottom"
+                  align="end"
+                  alignItemWithTrigger={false}
+                  sideOffset={6}
+                  className="min-w-[260px] max-h-80"
+                >
+                  <SelectGroup>
+                    <SelectLabel>Références principales</SelectLabel>
+                    <SelectItem value={OWN_CATEGORY_VALUE}>
+                      <Store className="size-3.5 text-primary shrink-0" />
+                      <span>Ma typologie ({ownCategory})</span>
+                    </SelectItem>
+                    <SelectItem value={ALL_STORES_VALUE}>
+                      <Globe className="size-3.5 text-primary shrink-0" />
+                      <span>Ensemble des commerces</span>
+                    </SelectItem>
+                  </SelectGroup>
+
+                  {otherCategories.length > 0 && (
+                    <>
+                      <SelectSeparator />
+                      <SelectGroup>
+                        <SelectLabel>Autres typologies de commerces</SelectLabel>
+                        {otherCategories.map((cat) => (
+                          <SelectItem key={cat} value={cat}>
+                            <span>{cat}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </>
+                  )}
+                </SelectContent>
+              </Select>
+
+              {comparisonSelection !== OWN_CATEGORY_VALUE && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setComparisonSelection(OWN_CATEGORY_VALUE)}
+                  className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  Réinitialiser
+                </Button>
+              )}
+            </div>
           </div>
         </CardHeader>
       </Card>
@@ -329,7 +528,7 @@ export function MerchantBenchmarkDashboard({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void loadBenchmark(period, true)}
+              onClick={() => void loadBenchmark(period, comparisonSelection, true)}
               className="cursor-pointer"
             >
               Réessayer
@@ -347,24 +546,52 @@ export function MerchantBenchmarkDashboard({
             </div>
             <div className="space-y-1.5">
               <h3 className="text-base font-bold text-foreground">
-                Benchmark automatiquement désactivé pour votre typologie
+                Benchmark automatiquement désactivé pour ce périmètre
               </h3>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                La catégorie <span className="font-semibold text-foreground">{data.category}</span>{' '}
-                ne compte actuellement que{' '}
-                <span className="font-semibold text-foreground">
-                  {data.sectorStoreCount} établissement actif
-                </span>{' '}
-                dans le réseau ShopLoc. Afin de garantir une anonymisation stricte et
-                d&apos;empêcher toute identification de données individuelles, le benchmark
-                comparatif sera activé automatiquement dès qu&apos;au moins deux commerces actifs
-                partageront cette typologie.
+                {effectiveScope === 'ALL' ? (
+                  <>
+                    Le réseau ShopLoc ne compte actuellement que{' '}
+                    <span className="font-semibold text-foreground">
+                      {data.sectorStoreCount} établissement actif
+                    </span>
+                    .
+                  </>
+                ) : (
+                  <>
+                    La catégorie{' '}
+                    <span className="font-semibold text-foreground">
+                      {effectiveComparisonLabel}
+                    </span>{' '}
+                    ne compte actuellement que{' '}
+                    <span className="font-semibold text-foreground">
+                      {data.sectorStoreCount} établissement actif
+                    </span>{' '}
+                    dans le réseau ShopLoc.
+                  </>
+                )}{' '}
+                Afin de garantir une anonymisation stricte et d&apos;empêcher toute identification
+                de données individuelles, le benchmark comparatif nécessite au moins deux commerces
+                actifs dans le périmètre sélectionné.
               </p>
             </div>
-            <Badge variant="outline" className="text-xs gap-1.5 py-1 px-3">
-              <ShieldCheck className="size-3.5 text-primary" />
-              <span>Protection de la confidentialité active (RGPD)</span>
-            </Badge>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Badge variant="outline" className="text-xs gap-1.5 py-1 px-3">
+                <ShieldCheck className="size-3.5 text-primary" />
+                <span>Protection de la confidentialité active (RGPD)</span>
+              </Badge>
+              {effectiveScope !== 'ALL' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setComparisonSelection(ALL_STORES_VALUE)}
+                  className="h-8 text-xs gap-1.5 cursor-pointer"
+                >
+                  <Globe className="size-3.5" />
+                  <span>Comparer avec l&apos;ensemble des commerces</span>
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
       )}
@@ -395,7 +622,7 @@ export function MerchantBenchmarkDashboard({
                     <DeltaBadge value={data.comparison?.pointsEarnedDeltaPercent} />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Moy. secteur :{' '}
+                    {referenceShortLabel} :{' '}
                     <span className="font-semibold text-foreground">
                       {formatNumber(data.sectorAverage.pointsEarned)} pts
                     </span>
@@ -417,7 +644,7 @@ export function MerchantBenchmarkDashboard({
                     <DeltaBadge value={data.comparison?.pointsRedeemedDeltaPercent} />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Moy. secteur :{' '}
+                    {referenceShortLabel} :{' '}
                     <span className="font-semibold text-foreground">
                       {formatNumber(data.sectorAverage.pointsRedeemed)} pts
                     </span>
@@ -440,7 +667,7 @@ export function MerchantBenchmarkDashboard({
                     <DeltaBadge value={data.comparison?.redemptionRateDeltaPoints} unit=" pt" />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Moy. secteur :{' '}
+                    {referenceShortLabel} :{' '}
                     <span className="font-semibold text-foreground">
                       {formatNumber(data.sectorAverage.redemptionRatePercent)} %
                     </span>
@@ -553,7 +780,7 @@ export function MerchantBenchmarkDashboard({
                   </CardTitle>
                   <CardDescription className="text-xs">
                     Du {data.from} au {data.to} &bull; Mon commerce vs Moyenne anonymisée (
-                    {data.category})
+                    {effectiveComparisonLabel})
                   </CardDescription>
                 </div>
                 <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-muted/60 border border-border/80 w-fit">
@@ -582,7 +809,7 @@ export function MerchantBenchmarkDashboard({
                 </div>
               </CardHeader>
               <CardContent className="p-4 sm:p-5 pt-0">
-                <ChartContainer config={TREND_CHART_CONFIG} className="h-72 sm:h-80">
+                <ChartContainer config={trendChartConfig} className="h-72 sm:h-80">
                   <AreaChart data={trendSeries} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="fillStorePoints" x1="0" y1="0" x2="0" y2="1">
@@ -610,7 +837,7 @@ export function MerchantBenchmarkDashboard({
                     <Area
                       type="monotone"
                       dataKey="sectorAvg"
-                      name="Moyenne du secteur"
+                      name={referenceLongLabel}
                       stroke="#6366f1"
                       strokeWidth={2}
                       strokeDasharray="4 4"
@@ -629,11 +856,12 @@ export function MerchantBenchmarkDashboard({
                 </CardTitle>
                 <CardDescription className="text-xs">
                   Points distribués et utilisés par canal de vente comparés à la moyenne des{' '}
-                  {data.sectorStoreCount} commerces actifs de votre typologie.
+                  {data.sectorStoreCount} commerces actifs (
+                  {effectiveScope === 'ALL' ? 'ensemble du réseau' : effectiveComparisonLabel}).
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-4 sm:p-5 pt-0">
-                <ChartContainer config={CHANNEL_CHART_CONFIG} className="h-72">
+                <ChartContainer config={channelChartConfig} className="h-72">
                   <BarChart
                     data={channelSeries}
                     margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
@@ -651,7 +879,7 @@ export function MerchantBenchmarkDashboard({
                     />
                     <Bar
                       dataKey="sectorAvgPointsEarned"
-                      name="Distribués (Moy. secteur)"
+                      name={`Distribués (${referenceShortLabel})`}
                       fill="#6ee7b7"
                       radius={[6, 6, 0, 0]}
                     />
@@ -663,7 +891,7 @@ export function MerchantBenchmarkDashboard({
                     />
                     <Bar
                       dataKey="sectorAvgPointsRedeemed"
-                      name="Utilisés (Moy. secteur)"
+                      name={`Utilisés (${referenceShortLabel})`}
                       fill="#a5b4fc"
                       radius={[6, 6, 0, 0]}
                     />

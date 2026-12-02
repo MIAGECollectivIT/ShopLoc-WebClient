@@ -2,6 +2,8 @@ export type BenchmarkPeriod = '30d' | '90d' | '180d' | '365d';
 
 export type BenchmarkGranularity = 'DAY' | 'WEEK' | 'MONTH';
 
+export type BenchmarkComparisonScope = 'OWN_CATEGORY' | 'OTHER_CATEGORY' | 'ALL';
+
 export interface BenchmarkLoyaltyRate {
   euroAmount: number;
   pointsReward: number;
@@ -51,6 +53,9 @@ export interface BenchmarkTimeSeriesPoint {
 export interface StoreBenchmarkResponse {
   storeUid: string;
   category: string;
+  comparisonScope?: BenchmarkComparisonScope | string;
+  comparisonCategory?: string | null;
+  availableCategories?: string[];
   period: BenchmarkPeriod | string;
   granularity: BenchmarkGranularity | string;
   from: string;
