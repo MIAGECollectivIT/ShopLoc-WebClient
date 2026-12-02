@@ -4,8 +4,14 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ProductImage } from '@/components/ProductImage';
 import { CatalogItemCard, CatalogStockBadge } from '@/components/CatalogItemCard';
-import { getStoreProducts } from '@/lib/api';
+import {
+  ProductPriceSlot,
+  ProductPromoBadges,
+  getProductOfferSummary,
+} from '@/components/ProductPromoBadges';
+import { getStoreProducts, getStoreOffers } from '@/lib/api';
 import { type Product, getStockStatus } from '@/types/product';
+import type { StoreOffer } from '@/types/offer';
 import { ShoppingBag, Search, Package, AlertCircle, Plus, Minus, Check } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
 import type { CartItem } from '@/types/cart';
@@ -22,6 +28,7 @@ interface ClientProductCatalogProps {
 export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatalogProps) {
   const { addItem, items: cartItems } = useCart();
   const [products, setProducts] = React.useState<Product[]>([]);
+  const [offers, setOffers] = React.useState<StoreOffer[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -44,10 +51,14 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
   React.useEffect(() => {
     let isMounted = true;
     setIsLoading(true);
-    getStoreProducts(storeUid)
-      .then((items) => {
+    Promise.all([
+      getStoreProducts(storeUid),
+      getStoreOffers(storeUid, false).catch(() => [] as StoreOffer[]),
+    ])
+      .then(([items, storeOffers]) => {
         if (isMounted) {
           setProducts(items);
+          setOffers(storeOffers);
           // Initialize quantity state
           const initialQty: Record<string, number> = {};
           items.forEach((p) => {
@@ -259,6 +270,19 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
             const isMaxInCart = isAvailable && remainingStock === 0;
             const selectedQty = Math.min(remainingStock || 1, quantities[product.uid] || 1);
 
+            const { productDiscounts, freeGiftOffers, directPromoPrice } = getProductOfferSummary(
+              product,
+              offers
+            );
+
+            const promoEyebrow =
+              productDiscounts.length > 0 || freeGiftOffers.length > 0 ? (
+                <ProductPromoBadges
+                  productDiscounts={productDiscounts}
+                  freeGiftOffers={freeGiftOffers}
+                />
+              ) : undefined;
+
             return (
               <CatalogItemCard
                 key={product.uid}
@@ -273,11 +297,10 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
                   />
                 }
                 topRightBadge={<CatalogStockBadge status={status} stock={product.stockQuantity} />}
+                eyebrow={promoEyebrow}
                 title={product.name}
                 valueSlot={
-                  <span className="font-bold text-base text-primary whitespace-nowrap">
-                    {product.price.toFixed(2)} €
-                  </span>
+                  <ProductPriceSlot price={product.price} directPromoPrice={directPromoPrice} />
                 }
                 description={product.description}
                 footer={
