@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RFC_5322_EMAIL_REGEX } from './register';
+import { UUID_REGEX } from './store';
 
 export const adminUserUpdateSchema = z.object({
   firstName: z
@@ -28,7 +29,7 @@ export const storeOwnerSelectionSchema = z.object({
     .string()
     .trim()
     .min(1, 'Veuillez sélectionner un utilisateur')
-    .pipe(z.uuid('Identifiant utilisateur invalide')),
+    .regex(UUID_REGEX, 'Identifiant utilisateur invalide'),
 });
 
 export type StoreOwnerSelectionValues = z.infer<typeof storeOwnerSelectionSchema>;
