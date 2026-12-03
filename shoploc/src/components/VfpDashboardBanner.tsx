@@ -17,7 +17,11 @@ export function VfpDashboardBanner() {
 
   React.useEffect(() => {
     let isMounted = true;
-    if (!isAuthenticated || !user?.id || (role !== 'CLIENT' && role !== 'ADMIN')) {
+    if (
+      !isAuthenticated ||
+      !user?.id ||
+      (role !== 'CLIENT' && role !== 'MERCHANT' && role !== 'ADMIN')
+    ) {
       setIsLoading(false);
       return;
     }
@@ -38,7 +42,7 @@ export function VfpDashboardBanner() {
     };
   }, [user?.id, isAuthenticated, role]);
 
-  if (isLoading || !progress || (role !== 'CLIENT' && role !== 'ADMIN')) {
+  if (isLoading || !progress || (role !== 'CLIENT' && role !== 'MERCHANT' && role !== 'ADMIN')) {
     return null;
   }
 

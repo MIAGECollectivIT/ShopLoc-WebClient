@@ -125,7 +125,7 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
                 if (isMounted) setVfpStatus(vfp);
               })
               .catch(() => {});
-            if (data.role === 'CLIENT') {
+            if (data.role === 'CLIENT' || data.role === 'MERCHANT') {
               getUserPointsBalance(data.id)
                 .then((points) => {
                   if (isMounted) {
@@ -256,6 +256,7 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
   }
 
   const isClient = effectiveUser.role === 'CLIENT';
+  const canConsumeAsClient = isClient || effectiveUser.role === 'MERCHANT';
 
   const fullName =
     [effectiveUser.firstName, effectiveUser.lastName].filter(Boolean).join(' ') ||
@@ -419,9 +420,13 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
       </div>
 
       {/* Main grid: Personal Info & License Plates vs QR Code */}
-      <div className={isClient ? 'grid grid-cols-1 lg:grid-cols-3 gap-6' : 'max-w-3xl space-y-6'}>
+      <div
+        className={
+          canConsumeAsClient ? 'grid grid-cols-1 lg:grid-cols-3 gap-6' : 'max-w-3xl space-y-6'
+        }
+      >
         {/* Main column: Personal Info & Vehicles */}
-        <div className={isClient ? 'lg:col-span-2 space-y-6' : 'space-y-6'}>
+        <div className={canConsumeAsClient ? 'lg:col-span-2 space-y-6' : 'space-y-6'}>
           {/* Personal Information Card */}
           <Card className="shadow-xs">
             <CardHeader className="pb-3 border-b">
@@ -668,8 +673,8 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
           </div>
         </div>
 
-        {/* Right column: QR Code & 7-character Client Code (displayed only for clients) */}
-        {isClient && (
+        {/* Right column: QR Code & 7-character Client Code (displayed for clients and merchants) */}
+        {canConsumeAsClient && (
           <div className="space-y-6">
             {effectiveUser.clientCode ? (
               <ClientQrCodeCard clientCode={effectiveUser.clientCode} userName={fullName} />

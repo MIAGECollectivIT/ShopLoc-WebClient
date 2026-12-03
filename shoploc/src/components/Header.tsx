@@ -31,7 +31,7 @@ export function Header({ currentPath }: HeaderProps) {
 
   React.useEffect(() => {
     let active = true;
-    if (user?.id && (role === 'CLIENT' || role === 'ADMIN')) {
+    if (user?.id && (role === 'CLIENT' || role === 'MERCHANT' || role === 'ADMIN')) {
       getUserVfpStatus(user.id)
         .then((res) => {
           if (active && res) {
