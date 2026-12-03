@@ -101,17 +101,18 @@ export function LoginForm() {
 
         <CardContent className="space-y-4 pb-6">
           <div className="rounded-xl border bg-background/80 p-4 space-y-3">
-            {currentUser.role === 'CLIENT' && currentUser.clientCode && (
-              <div className="flex items-center justify-between border-b pb-2.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  <IdCard className="size-4 text-primary" />
-                  <span>Code Client</span>
+            {(currentUser.role === 'CLIENT' || currentUser.role === 'MERCHANT') &&
+              currentUser.clientCode && (
+                <div className="flex items-center justify-between border-b pb-2.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    <IdCard className="size-4 text-primary" />
+                    <span>Code Client</span>
+                  </div>
+                  <span className="font-mono text-sm font-bold bg-primary/10 text-primary px-2.5 py-0.5 rounded">
+                    {currentUser.clientCode}
+                  </span>
                 </div>
-                <span className="font-mono text-sm font-bold bg-primary/10 text-primary px-2.5 py-0.5 rounded">
-                  {currentUser.clientCode}
-                </span>
-              </div>
-            )}
+              )}
 
             <div className="text-sm grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
               <div>

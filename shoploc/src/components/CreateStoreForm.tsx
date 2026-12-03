@@ -25,6 +25,7 @@ import { StoreOwnerSelector } from '@/components/StoreOwnerSelectionModal';
 import { RibInputField } from '@/components/RibInputField';
 import {
   createStoreZodSchema,
+  editStoreZodSchema,
   STORE_CATEGORIES,
   cleanRibOrIban,
   ACCEPTED_STORE_IMAGE_TYPES,
@@ -392,12 +393,13 @@ function buildStoreFormDefaults(store?: StoreType | StoreResponse | null): Creat
 }
 
 function buildStorePatchPayload(values: CreateStoreFormData): StorePatchRequest {
+  const cleanedRib = cleanRibOrIban(values.rib);
   return {
     name: values.name.trim(),
     category: values.category.trim(),
     address: values.address.trim(),
     url: values.url?.trim() || undefined,
-    rib: cleanRibOrIban(values.rib),
+    rib: cleanedRib || undefined,
     ownerUid: values.ownerUid ? values.ownerUid : undefined,
   };
 }
@@ -458,7 +460,7 @@ export function StoreForm({
     setValue,
     formState: { errors, isSubmitting, isValid },
   } = useForm<CreateStoreFormData>({
-    resolver: zodResolver(createStoreZodSchema),
+    resolver: zodResolver(isEditing ? editStoreZodSchema : createStoreZodSchema),
     defaultValues: buildStoreFormDefaults(initialStore),
     mode: 'onChange',
   });
