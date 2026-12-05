@@ -15,6 +15,23 @@ function getBrowserImageEndpoint(path: string): string {
 }
 
 const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
+const INTERNAL_S3_REGEX = /https?:\/\/(?:minio(?:-shoploc-dev)?:9000|garage:3900)/;
+const LOCALHOST_S3_REGEX = /localhost:(?:9000|3900)/;
+
+function isInternalS3Url(trimmed: string): boolean {
+  return INTERNAL_S3_REGEX.test(trimmed) || trimmed.includes('minio-shoploc-dev');
+}
+
+function optimizeExternalImageUrl(url: string, width = 600): string {
+  if (!url.startsWith('https://images.unsplash.com/')) {
+    return url;
+  }
+  if (/[?&]w=\d+/.test(url)) {
+    return url;
+  }
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}w=${width}&auto=format&fit=crop&q=75`;
+}
 
 function isSafePreviewOrDataUri(trimmed: string): boolean {
   return trimmed.startsWith('blob:') || SAFE_DATA_IMAGE_RE.test(trimmed);
@@ -40,18 +57,18 @@ export function resolveProductImageUrl(options: ResolveImageOptions): string | n
       return trimmed;
     }
 
-    // 2. MinIO internal docker/k8s address (unreachable directly from browser)
+    // 2. MinIO / Garage internal docker/k8s address (unreachable directly from browser)
     // Divert through backend streaming endpoint if storeUid & productUid are present
-    if (trimmed.includes('minio:9000') || trimmed.includes('minio-shoploc-dev')) {
+    if (isInternalS3Url(trimmed)) {
       if (storeUid && productUid) {
         return getBrowserImageEndpoint(`/v1/stores/${storeUid}/products/${productUid}/image`);
       }
     }
 
-    // 3. Localhost:9000 accessed from non-localhost (e.g. mobile or remote dev browser)
+    // 3. Localhost S3 accessed from non-localhost (e.g. mobile or remote dev browser)
     if (
       typeof window !== 'undefined' &&
-      trimmed.includes('localhost:9000') &&
+      LOCALHOST_S3_REGEX.test(trimmed) &&
       window.location.hostname !== 'localhost' &&
       window.location.hostname !== '127.0.0.1'
     ) {
@@ -66,7 +83,7 @@ export function resolveProductImageUrl(options: ResolveImageOptions): string | n
       trimmed.startsWith('https://') ||
       trimmed.startsWith('/')
     ) {
-      return trimmed;
+      return optimizeExternalImageUrl(trimmed);
     }
   }
 
@@ -111,17 +128,17 @@ export function resolveGiftImageUrl(options: ResolveGiftImageOptions): string | 
       return trimmed;
     }
 
-    // 2. MinIO internal docker/k8s address (unreachable directly from browser)
-    if (trimmed.includes('minio:9000') || trimmed.includes('minio-shoploc-dev')) {
+    // 2. MinIO / Garage internal docker/k8s address (unreachable directly from browser)
+    if (isInternalS3Url(trimmed)) {
       if (storeUid && giftUid) {
         return getBrowserImageEndpoint(`/v1/loyalty/stores/${storeUid}/gifts/${giftUid}/image`);
       }
     }
 
-    // 3. Localhost:9000 accessed from non-localhost
+    // 3. Localhost S3 accessed from non-localhost
     if (
       typeof window !== 'undefined' &&
-      trimmed.includes('localhost:9000') &&
+      LOCALHOST_S3_REGEX.test(trimmed) &&
       window.location.hostname !== 'localhost' &&
       window.location.hostname !== '127.0.0.1'
     ) {
@@ -136,7 +153,7 @@ export function resolveGiftImageUrl(options: ResolveGiftImageOptions): string | 
       trimmed.startsWith('https://') ||
       trimmed.startsWith('/')
     ) {
-      return trimmed;
+      return optimizeExternalImageUrl(trimmed);
     }
   }
 
@@ -159,9 +176,6 @@ export function getGiftApiImageUrl(storeUid: string, giftUid: string): string {
  * Store Image URL Resolution Utility.
  * Bridges differences between internal Docker/Kubernetes network names and browser-reachable endpoints.
  */
-
-const INTERNAL_MINIO_REGEX = /https?:\/\/minio(-shoploc-dev)?:9000/;
-const LOCALHOST_MINIO = 'localhost:9000';
 
 /**
  * Resolves a reliable, browser-accessible URL for a store image hosted on S3/MinIO.
@@ -197,9 +211,9 @@ export function resolveStoreImageUrl(
     return trimmed;
   }
 
-  // 2. MinIO internal docker/k8s address (unreachable directly from browser)
+  // 2. MinIO / Garage internal docker/k8s address (unreachable directly from browser)
   // Divert through backend streaming endpoint if storeUid is present
-  if (INTERNAL_MINIO_REGEX.test(trimmed) || trimmed.includes('minio-shoploc-dev')) {
+  if (isInternalS3Url(trimmed)) {
     if (storeUid) {
       return getBrowserImageEndpoint(`/v1/stores/${storeUid}/image`);
     }
@@ -207,25 +221,25 @@ export function resolveStoreImageUrl(
       typeof window !== 'undefined' && window.location.hostname
         ? window.location.hostname
         : 'localhost';
-    return trimmed.replace(INTERNAL_MINIO_REGEX, `http://${hostname}:9000`);
+    return trimmed.replace(INTERNAL_S3_REGEX, `http://${hostname}:3900`);
   }
 
-  // 3. Localhost:9000 accessed from remote/mobile device
+  // 3. Localhost S3 accessed from remote/mobile device
   if (
     typeof window !== 'undefined' &&
-    trimmed.includes(LOCALHOST_MINIO) &&
+    LOCALHOST_S3_REGEX.test(trimmed) &&
     window.location.hostname !== 'localhost' &&
     window.location.hostname !== '127.0.0.1'
   ) {
     if (storeUid) {
       return getBrowserImageEndpoint(`/v1/stores/${storeUid}/image`);
     }
-    return trimmed.replace(LOCALHOST_MINIO, `${window.location.hostname}:9000`);
+    return trimmed.replace(LOCALHOST_S3_REGEX, `${window.location.hostname}:3900`);
   }
 
   // 4. Standard valid HTTP/HTTPS or relative URL
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
-    return trimmed;
+    return optimizeExternalImageUrl(trimmed);
   }
 
   return trimmed;
