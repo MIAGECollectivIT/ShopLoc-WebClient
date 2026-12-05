@@ -13,7 +13,20 @@ let error: string | null = null;
 const targetRoute = getApiEndpoint('/v1/stores');
 
 try {
-  stores = await getStores();
+  const rawStores = await getStores();
+  stores = rawStores.map((s) => ({
+    uid: s.uid,
+    name: s.name,
+    address: s.address,
+    url: s.url,
+    category: s.category,
+    ownerUid: s.ownerUid,
+    status: s.status,
+    openingHours: s.openingHours,
+    absenceStartDate: s.absenceStartDate,
+    absenceEndDate: s.absenceEndDate,
+    absences: s.absences?.filter((a) => a.isCurrentlyActive),
+  }));
 } catch (err: unknown) {
   // Log internal details to server logs only to avoid exposing topology to end-users
   console.error(`[PAGE /stores] Erreur lors de l'appel à [${targetRoute}]:`, err);
