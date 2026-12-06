@@ -38,6 +38,7 @@ import {
   Lock,
   Ban,
   RotateCcw,
+  Store,
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 
@@ -325,25 +326,42 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
           )}
         </div>
 
-        {/* Dropdowns Filters */}
+        {/* Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Role Filter */}
-          <div className="flex items-center gap-1.5 text-xs bg-muted/60 p-1 rounded-lg border">
-            <span className="text-muted-foreground ml-1">Rôle :</span>
-            <select
-              value={roleFilter}
-              onChange={(e) => {
-                setRoleFilter(e.target.value);
-                setPage(0);
-              }}
-              className="bg-transparent text-foreground border-none text-xs focus:outline-none pr-2 py-0.5 cursor-pointer font-medium"
-              aria-label="Filtrer par rôle"
-            >
-              <option value="ALL">Tous les rôles</option>
-              <option value="CLIENT">Citoyen (Client)</option>
-              <option value="MERCHANT">Commerçant</option>
-              <option value="ADMIN">Administrateur</option>
-            </select>
+          {/* Role Quick-Filter Pills */}
+          <div
+            role="group"
+            aria-label="Filtrer par rôle"
+            className="inline-flex items-center gap-1 rounded-lg border bg-muted/60 p-1 text-xs"
+          >
+            {(
+              [
+                { value: 'ALL', label: 'Tous' },
+                { value: 'CLIENT', label: 'Citoyens' },
+                { value: 'MERCHANT', label: 'Commerçants' },
+                { value: 'ADMIN', label: 'Admins' },
+              ] as const
+            ).map((option) => {
+              const isActive = roleFilter === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    setRoleFilter(option.value);
+                    setPage(0);
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Security Status Filter */}
@@ -486,6 +504,26 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                     {/* Actions */}
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {user.role === 'MERCHANT' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            render={
+                              <a
+                                href={`${ROUTES.adminStores.path}?ownerId=${encodeURIComponent(user.id)}`}
+                              />
+                            }
+                            className="h-8 px-2.5 text-xs gap-1 text-primary border-primary/30 hover:bg-primary/10"
+                            title="Voir les commerces de ce commerçant"
+                          >
+                            <Store className="size-3.5" />
+                            <span>
+                              Commerces
+                              {typeof user.storesCount === 'number' ? ` (${user.storesCount})` : ''}
+                            </span>
+                          </Button>
+                        )}
+
                         <Button
                           variant="outline"
                           size="sm"
