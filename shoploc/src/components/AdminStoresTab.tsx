@@ -17,6 +17,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Empty,
   EmptyHeader,
   EmptyMedia,
@@ -38,6 +45,7 @@ import {
   ChevronRight,
   Edit,
   User,
+  MoreHorizontal,
 } from 'lucide-react';
 
 interface AdminStoresTabProps {
@@ -520,55 +528,60 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
 
                     {/* Actions */}
                     <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {store.status === 'ACTIVE' ? (
-                          <>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
                             <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleOpenEdit(store)}
-                              className="h-8 px-2.5 text-xs gap-1 hover:bg-muted"
-                              title="Modifier les informations du commerce"
-                            >
-                              <Edit className="size-3.5 text-primary" />
-                              <span>Modifier</span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setRevokingStore(store)}
-                              className="h-8 px-2.5 text-xs gap-1 text-destructive hover:bg-destructive/10 border-destructive/30"
-                              title="Révoquer ce commerce partenaire"
-                            >
-                              <AlertTriangle className="size-3.5" />
-                              <span>Révoquer</span>
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled
-                              className="h-8 px-2.5 text-xs gap-1 opacity-50 cursor-not-allowed"
-                              title="Un commerce révoqué ne peut pas être modifié directement. Réactivez-le d'abord."
-                            >
-                              <Edit className="size-3.5" />
-                              <span>Modifier</span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setReactivatingStore(store)}
-                              className="h-8 px-2.5 text-xs gap-1 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10 border-emerald-500/30"
-                              title="Réactiver ce commerce révoqué"
-                            >
-                              <RotateCcw className="size-3.5" />
-                              <span>Réactiver</span>
-                            </Button>
-                          </>
-                        )}
-                      </div>
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-8"
+                              aria-label={`Actions pour ${store.name}`}
+                            />
+                          }
+                        >
+                          <MoreHorizontal className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                          {store.uid && (
+                            <DropdownMenuItem render={<a href={ROUTES.storeDetail(store.uid)} />}>
+                              <ExternalLink className="size-4" />
+                              <span>Consulter la fiche</span>
+                            </DropdownMenuItem>
+                          )}
+
+                          {store.status === 'ACTIVE' ? (
+                            <>
+                              <DropdownMenuItem onClick={() => handleOpenEdit(store)}>
+                                <Edit className="size-4 text-primary" />
+                                <span>Modifier</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => setRevokingStore(store)}
+                              >
+                                <AlertTriangle className="size-4" />
+                                <span>Révoquer</span>
+                              </DropdownMenuItem>
+                            </>
+                          ) : (
+                            <>
+                              <DropdownMenuItem disabled>
+                                <Edit className="size-4" />
+                                <span>Modifier (révoqué)</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => setReactivatingStore(store)}
+                                className="text-emerald-600 dark:text-emerald-400"
+                              >
+                                <RotateCcw className="size-4" />
+                                <span>Réactiver</span>
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                 ))}

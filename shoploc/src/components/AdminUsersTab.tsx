@@ -16,6 +16,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Empty,
   EmptyHeader,
   EmptyMedia,
@@ -39,6 +46,7 @@ import {
   Ban,
   RotateCcw,
   Store,
+  MoreHorizontal,
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 
@@ -503,76 +511,77 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
 
                     {/* Actions */}
                     <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {user.role === 'MERCHANT' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            render={
-                              <a
-                                href={`${ROUTES.adminStores.path}?ownerId=${encodeURIComponent(user.id)}`}
-                              />
-                            }
-                            className="h-8 px-2.5 text-xs gap-1 text-primary border-primary/30 hover:bg-primary/10"
-                            title="Voir les commerces de ce commerçant"
-                          >
-                            <Store className="size-3.5" />
-                            <span>
-                              Commerces
-                              {typeof user.storesCount === 'number' ? ` (${user.storesCount})` : ''}
-                            </span>
-                          </Button>
-                        )}
-
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleOpenEdit(user)}
-                          className="h-8 px-2.5 text-xs gap-1"
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-8"
+                              aria-label={`Actions pour ${user.firstName} ${user.lastName}`}
+                            />
+                          }
                         >
-                          <Edit className="size-3.5" />
-                          <span>Modifier</span>
-                        </Button>
+                          <MoreHorizontal className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                          {user.role === 'MERCHANT' && (
+                            <DropdownMenuItem
+                              render={
+                                <a
+                                  href={`${ROUTES.adminStores.path}?ownerId=${encodeURIComponent(user.id)}`}
+                                />
+                              }
+                            >
+                              <Store className="size-4 text-primary" />
+                              <span>
+                                Voir les commerces
+                                {typeof user.storesCount === 'number'
+                                  ? ` (${user.storesCount})`
+                                  : ''}
+                              </span>
+                            </DropdownMenuItem>
+                          )}
 
-                        {user.isLocked && !user.isRevoked && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setUnlockTargetUser(user)}
-                            className="h-8 px-2.5 text-xs gap-1 text-amber-700 dark:text-amber-300"
-                            title="Déverrouiller le compte"
-                          >
-                            <Unlock className="size-3.5" />
-                            <span>Débloquer</span>
-                          </Button>
-                        )}
+                          <DropdownMenuItem onClick={() => handleOpenEdit(user)}>
+                            <Edit className="size-4" />
+                            <span>Modifier</span>
+                          </DropdownMenuItem>
 
-                        {user.role !== 'ADMIN' && !user.isRevoked && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setRevokeTargetUser(user)}
-                            className="h-8 px-2.5 text-xs gap-1 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
-                            title="Révoquer le compte"
-                          >
-                            <Ban className="size-3.5" />
-                            <span>Révoquer</span>
-                          </Button>
-                        )}
+                          {user.isLocked && !user.isRevoked && (
+                            <DropdownMenuItem
+                              onClick={() => setUnlockTargetUser(user)}
+                              className="text-amber-700 dark:text-amber-300"
+                            >
+                              <Unlock className="size-4" />
+                              <span>Débloquer</span>
+                            </DropdownMenuItem>
+                          )}
 
-                        {user.role !== 'ADMIN' && user.isRevoked && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setRestoreTargetUser(user)}
-                            className="h-8 px-2.5 text-xs gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400"
-                            title="Annuler la révocation et réactiver le compte"
-                          >
-                            <RotateCcw className="size-3.5" />
-                            <span>Réactiver</span>
-                          </Button>
-                        )}
-                      </div>
+                          {user.role !== 'ADMIN' && (
+                            <>
+                              <DropdownMenuSeparator />
+                              {!user.isRevoked ? (
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={() => setRevokeTargetUser(user)}
+                                >
+                                  <Ban className="size-4" />
+                                  <span>Révoquer</span>
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem
+                                  onClick={() => setRestoreTargetUser(user)}
+                                  className="text-emerald-600 dark:text-emerald-400"
+                                >
+                                  <RotateCcw className="size-4" />
+                                  <span>Réactiver</span>
+                                </DropdownMenuItem>
+                              )}
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                 ))}
