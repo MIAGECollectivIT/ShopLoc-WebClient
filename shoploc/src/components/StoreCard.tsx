@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { MapPin, Store as StoreIcon, ShieldCheck, Ban } from 'lucide-react';
 import type { Store } from '@/types/store';
 import { resolveStoreImageUrl } from '@/lib/image';
@@ -6,13 +7,38 @@ import { useAuth } from '@/lib/auth';
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ROUTES } from '@/config/routes';
 
-interface StoreCardProps {
+export interface StoreCardProps {
   store: Store;
+  /** Optional extra content rendered at the bottom of CardHeader (e.g. admin metadata like RIB). */
+  extraHeaderContent?: React.ReactNode;
+  /** Optional custom actions rendered in CardFooter instead of the default detail button. */
+  footerActions?: React.ReactNode;
 }
 
-export function StoreCard({ store }: StoreCardProps) {
+export function StoreCardSkeleton() {
+  return (
+    <Card className="overflow-hidden">
+      <Skeleton className="h-40 w-full rounded-none" />
+      <CardHeader className="space-y-2">
+        <Skeleton className="h-5 w-3/4" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-3.5 w-1/2" />
+      </CardHeader>
+      <CardFooter className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Skeleton className="h-5 w-16 rounded-full" />
+          <Skeleton className="h-5 w-16 rounded-full" />
+        </div>
+        <Skeleton className="h-8 w-24" />
+      </CardFooter>
+    </Card>
+  );
+}
+
+export function StoreCard({ store, extraHeaderContent, footerActions }: StoreCardProps) {
   const { user, role } = useAuth();
   const resolvedImageUrl = resolveStoreImageUrl(store.url, store.uid);
   const openStatus = computeStoreOpenStatus(
@@ -123,6 +149,8 @@ export function StoreCard({ store }: StoreCardProps) {
             </div>
           )
         )}
+
+        {extraHeaderContent}
       </CardHeader>
 
       <CardFooter className="flex flex-wrap items-center justify-between gap-2">
@@ -145,18 +173,22 @@ export function StoreCard({ store }: StoreCardProps) {
             </Badge>
           )}
         </div>
-        {store.uid && (
-          <Button
-            variant={isMyStore && store.status !== 'REVOKED' ? 'default' : 'outline'}
-            size="sm"
-            render={<a href={ROUTES.storeDetail(store.uid)} />}
-          >
-            {isMyStore
-              ? store.status === 'REVOKED'
-                ? 'Consulter (révoqué)'
-                : 'Gérer mon commerce'
-              : 'Détails'}
-          </Button>
+        {footerActions ? (
+          <div className="flex items-center gap-1.5 flex-wrap">{footerActions}</div>
+        ) : (
+          store.uid && (
+            <Button
+              variant={isMyStore && store.status !== 'REVOKED' ? 'default' : 'outline'}
+              size="sm"
+              render={<a href={ROUTES.storeDetail(store.uid)} />}
+            >
+              {isMyStore
+                ? store.status === 'REVOKED'
+                  ? 'Consulter (révoqué)'
+                  : 'Gérer mon commerce'
+                : 'Détails'}
+            </Button>
+          )
         )}
       </CardFooter>
     </Card>

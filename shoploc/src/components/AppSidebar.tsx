@@ -44,7 +44,6 @@ import {
   IdCard,
   Store as StoreIcon,
   QrCode,
-  Users as UsersIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { logoutUser } from '@/lib/api';
@@ -264,19 +263,15 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
                     <SidebarMenuItem>
                       <SidebarMenuButton render={<a href={ROUTES.adminDashboard.path} />}>
                         <ShieldCheck className="size-4 text-primary" />
-                        <span className="font-medium text-foreground">Gestion Comptes</span>
+                        <span className="font-medium text-foreground">
+                          Comptes &amp; Partenaires
+                        </span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                     <SidebarMenuItem>
                       <SidebarMenuButton render={<a href={ROUTES.adminStores.path} />}>
                         <StoreIcon className="size-4 text-primary" />
                         <span className="font-medium text-foreground">Gestion Commerces</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                    <SidebarMenuItem>
-                      <SidebarMenuButton render={<a href={ROUTES.adminPartners.path} />}>
-                        <UsersIcon className="size-4 text-primary" />
-                        <span className="font-medium text-foreground">Gestion Partenaires</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                     <SidebarMenuItem>

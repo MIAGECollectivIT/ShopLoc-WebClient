@@ -7,7 +7,6 @@ import {
   UserPlus,
   LogIn,
   User,
-  Users,
   CreditCard,
   Wallet,
   Gift,
@@ -113,12 +112,6 @@ export const ROUTES = {
     label: 'Configuration Système',
     icon: Settings,
   },
-  adminPartners: {
-    path: '/admin/partners',
-    label: 'Administration Partenaires',
-    icon: Users,
-  },
-  adminPartnerDetail: (id: string) => `/admin/partners/${id}`,
 } as const;
 
 export const NAV_ROUTES: RouteConfig[] = [ROUTES.home, ROUTES.stores, ROUTES.catalog, ROUTES.gifts];
