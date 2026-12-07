@@ -98,6 +98,7 @@ export const ROUTES = {
     label: 'Mon Profil',
     icon: User,
   },
+  profileDetail: (uid: string) => `/profile/${uid}`,
   adminDashboard: {
     path: '/admin',
     label: 'Administration',

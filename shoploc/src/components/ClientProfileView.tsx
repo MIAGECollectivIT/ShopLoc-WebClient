@@ -230,7 +230,7 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
         </CardHeader>
         <CardFooter className="flex justify-center pt-2">
           <a
-            href="/login?logout=1"
+            href="/logout"
             data-astro-reload=""
             className={buttonVariants({
               variant: 'default',

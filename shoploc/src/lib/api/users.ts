@@ -1055,3 +1055,28 @@ export async function updateNotificationPreferences(
     stockAlertsEnabled: raw.stockAlertsEnabled !== false,
   };
 }
+
+export async function unsubscribeStockAlerts(
+  userId: string,
+  token: string
+): Promise<{ status: string }> {
+  const endpoint = getUsersApiEndpoint(
+    `/v1/users/${encodeURIComponent(userId)}/stock-alerts/unsubscribe`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => null);
+    throw new Error(
+      errorBody?.message || `Lien de désinscription invalide ou expiré (HTTP ${res.status})`
+    );
+  }
+
+  return (await res.json()) as { status: string };
+}

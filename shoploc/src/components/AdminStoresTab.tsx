@@ -521,7 +521,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
                           const partner = partnerMap.get(store.ownerUid);
                           return (
                             <a
-                              href={`${ROUTES.profile.path}?userId=${store.ownerUid}`}
+                              href={ROUTES.profileDetail(store.ownerUid)}
                               className="text-xs font-medium text-foreground hover:text-primary hover:underline flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded group text-left"
                               title="Consulter le profil de cet utilisateur"
                             >

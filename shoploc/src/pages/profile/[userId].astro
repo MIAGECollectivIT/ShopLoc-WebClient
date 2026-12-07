@@ -1,0 +1,21 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PageContainer from '../../components/PageContainer.astro';
+import { ClientProfileView } from '../../components/ClientProfileView';
+import { ROUTES } from '../../config/routes';
+
+const { userId } = Astro.params;
+---
+
+<Layout
+  title="Profil Utilisateur — ShopLoc"
+  description="Consultez les informations personnelles et les détails du profil utilisateur sur la plateforme ShopLoc."
+>
+  <PageContainer
+    title="Profil Utilisateur"
+    description="Consultation des informations du compte utilisateur ShopLoc."
+    icon={ROUTES.profile.icon}
+  >
+    <ClientProfileView targetUserId={userId} client:load />
+  </PageContainer>
+</Layout>
