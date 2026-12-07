@@ -7,10 +7,13 @@ import type {
 } from '@/types/store';
 import type {
   Product,
+  GlobalCatalogProduct,
   ProductCreateRequest,
   ProductUpdateRequest,
   StockUpdateRequest,
 } from '@/types/product';
+import type { PageResponse } from '@/types/pagination';
+import { CATALOG_PAGE_SIZE } from '@/types/pagination';
 import type { StoreOffer, StoreOfferRequest } from '@/types/offer';
 import { getAuthToken } from '../auth';
 import { fetchWithTimeout, getApiEndpoint } from './core';
@@ -41,6 +44,91 @@ export async function getStores(includeRevoked: boolean = false): Promise<Store[
   }
   const data: Store[] = await res.json();
   return data;
+}
+
+export async function getStoresPage(params?: {
+  page?: number;
+  size?: number;
+  query?: string;
+  category?: string;
+  sort?: 'default' | 'name-asc' | 'name-desc' | 'category';
+  includeRevoked?: boolean;
+}): Promise<PageResponse<Store>> {
+  const queryParams = new URLSearchParams();
+  queryParams.set('page', String(params?.page ?? 0));
+  queryParams.set('size', String(params?.size ?? CATALOG_PAGE_SIZE));
+  if (params?.includeRevoked) {
+    queryParams.set('includeRevoked', 'true');
+  }
+  if (params?.query && params.query.trim()) {
+    queryParams.set('query', params.query.trim());
+  }
+  if (params?.category && params.category !== 'ALL' && params.category.trim()) {
+    queryParams.set('category', params.category.trim());
+  }
+  if (params?.sort && params.sort !== 'default') {
+    queryParams.set('sort', params.sort);
+  }
+  const token = getAuthToken();
+  const res = await fetchWithTimeout(getApiEndpoint(`/v1/stores/page?${queryParams.toString()}`), {
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`Erreur lors de la récupération des commerces (HTTP ${res.status})`);
+  }
+  return (await res.json()) as PageResponse<Store>;
+}
+
+export async function getStoreCategories(): Promise<string[]> {
+  const res = await fetchWithTimeout(getApiEndpoint('/v1/stores/categories'), {
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`Erreur lors de la récupération des catégories (HTTP ${res.status})`);
+  }
+  return (await res.json()) as string[];
+}
+
+export async function getGlobalProductsPage(params?: {
+  page?: number;
+  size?: number;
+  storeUid?: string;
+  query?: string;
+  inStockOnly?: boolean;
+  sort?: 'default' | 'price-asc' | 'price-desc' | 'name';
+}): Promise<PageResponse<GlobalCatalogProduct>> {
+  const queryParams = new URLSearchParams();
+  queryParams.set('page', String(params?.page ?? 0));
+  queryParams.set('size', String(params?.size ?? CATALOG_PAGE_SIZE));
+  if (params?.storeUid && params.storeUid !== 'ALL') {
+    queryParams.set('storeUid', params.storeUid);
+  }
+  if (params?.query && params.query.trim()) {
+    queryParams.set('query', params.query.trim());
+  }
+  if (params?.inStockOnly) {
+    queryParams.set('inStockOnly', 'true');
+  }
+  if (params?.sort && params.sort !== 'default') {
+    queryParams.set('sort', params.sort);
+  }
+  const res = await fetchWithTimeout(
+    getApiEndpoint(`/v1/stores/products/page?${queryParams.toString()}`),
+    {
+      headers: {
+        Accept: 'application/json',
+      },
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Erreur lors du chargement du catalogue global (HTTP ${res.status})`);
+  }
+  return (await res.json()) as PageResponse<GlobalCatalogProduct>;
 }
 
 /**

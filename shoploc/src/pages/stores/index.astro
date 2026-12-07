@@ -4,29 +4,39 @@ import PageContainer from '../../components/PageContainer.astro';
 import { StoreDirectoryView } from '../../components/StoreDirectoryView';
 import { ButtonWithAuthorization } from '../../components/ui/ButtonWithAuthorization';
 import { ROUTES } from '../../config/routes';
-import { getStores, getApiEndpoint } from '../../lib/api';
+import { getStoresPage, getStoreCategories, getApiEndpoint } from '../../lib/api';
+import { CATALOG_PAGE_SIZE, type PageResponse } from '../../types/pagination';
 import { Store } from 'lucide-react';
 import type { Store as StoreType } from '../../types/store';
 
-let stores: StoreType[] = [];
+let initialPage: PageResponse<StoreType> | null = null;
+let initialCategories: string[] = [];
 let error: string | null = null;
-const targetRoute = getApiEndpoint('/v1/stores');
+const targetRoute = getApiEndpoint('/v1/stores/page');
 
 try {
-  const rawStores = await getStores();
-  stores = rawStores.map((s) => ({
-    uid: s.uid,
-    name: s.name,
-    address: s.address,
-    url: s.url,
-    category: s.category,
-    ownerUid: s.ownerUid,
-    status: s.status,
-    openingHours: s.openingHours,
-    absenceStartDate: s.absenceStartDate,
-    absenceEndDate: s.absenceEndDate,
-    absences: s.absences?.filter((a) => a.isCurrentlyActive),
-  }));
+  const [rawPage, rawCategories] = await Promise.all([
+    getStoresPage({ page: 0, size: CATALOG_PAGE_SIZE }),
+    getStoreCategories().catch(() => [] as string[]),
+  ]);
+
+  initialPage = {
+    ...rawPage,
+    content: rawPage.content.map((s) => ({
+      uid: s.uid,
+      name: s.name,
+      address: s.address,
+      url: s.url,
+      category: s.category,
+      ownerUid: s.ownerUid,
+      status: s.status,
+      openingHours: s.openingHours,
+      absenceStartDate: s.absenceStartDate,
+      absenceEndDate: s.absenceEndDate,
+      absences: s.absences?.filter((a) => a.isCurrentlyActive),
+    })),
+  };
+  initialCategories = rawCategories;
 } catch (err: unknown) {
   // Log internal details to server logs only to avoid exposing topology to end-users
   console.error(`[PAGE /stores] Erreur lors de l'appel à [${targetRoute}]:`, err);
@@ -54,6 +64,11 @@ try {
       />
     </div>
 
-    <StoreDirectoryView client:load initialStores={stores} initialError={error} />
+    <StoreDirectoryView
+      client:load
+      initialPage={initialPage}
+      initialCategories={initialCategories}
+      initialError={error}
+    />
   </PageContainer>
 </Layout>

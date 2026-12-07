@@ -13,6 +13,11 @@ export interface Product {
   updatedAt: string;
 }
 
+export interface GlobalCatalogProduct extends Product {
+  storeName: string;
+  storeAddress?: string | null;
+}
+
 export interface ProductCreateRequest {
   reference: string;
   name: string;

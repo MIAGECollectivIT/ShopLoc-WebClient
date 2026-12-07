@@ -1,0 +1,110 @@
+import { Button } from '@/components/ui/button';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CATALOG_GRID_COLUMNS, ROWS_PER_PAGE_OPTIONS } from '@/types/pagination';
+
+export interface CatalogPaginationBarProps {
+  /** 0-based current page index */
+  page: number;
+  totalPages: number;
+  totalElements: number;
+  rowsPerPage: number;
+  isLoading?: boolean;
+  itemLabel?: string;
+  onPageChange: (nextPage: number) => void;
+  onRowsPerPageChange: (rows: number) => void;
+}
+
+const SELECT_CLASS =
+  'h-8 text-xs px-2.5 py-1 rounded-md border border-border bg-background text-foreground shadow-xs focus:ring-1 focus:ring-ring outline-none cursor-pointer';
+
+export function CatalogPaginationBar({
+  page,
+  totalPages,
+  totalElements,
+  rowsPerPage,
+  isLoading = false,
+  itemLabel = 'éléments',
+  onPageChange,
+  onRowsPerPageChange,
+}: CatalogPaginationBarProps) {
+  const safeTotalPages = Math.max(1, totalPages);
+  const currentPageDisplay = Math.min(safeTotalPages, page + 1);
+  const isFirstPage = page <= 0;
+  const isLastPage = page >= safeTotalPages - 1;
+
+  return (
+    <nav
+      aria-label="Pagination du catalogue"
+      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-muted/40 px-4 py-3 rounded-xl border border-border text-xs"
+    >
+      {/* Left: total pages & items info */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+        <span className="font-medium text-foreground">
+          {safeTotalPages} {safeTotalPages > 1 ? 'pages' : 'page'}
+        </span>
+        <span aria-hidden="true" className="text-border">
+          •
+        </span>
+        <span>
+          {totalElements} {itemLabel}
+        </span>
+      </div>
+
+      {/* Center: Previous / Current of Max / Next */}
+      <div className="flex items-center justify-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onPageChange(page - 1)}
+          disabled={isLoading || isFirstPage}
+          className="h-8 px-2.5 text-xs gap-1"
+          aria-label="Page précédente"
+        >
+          <ChevronLeft className="size-3.5" />
+          <span>Précédent</span>
+        </Button>
+
+        <span
+          className="min-w-[88px] text-center font-medium text-foreground tabular-nums px-2"
+          aria-live="polite"
+        >
+          Page {currentPageDisplay} / {safeTotalPages}
+        </span>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onPageChange(page + 1)}
+          disabled={isLoading || isLastPage}
+          className="h-8 px-2.5 text-xs gap-1"
+          aria-label="Page suivante"
+        >
+          <span>Suivant</span>
+          <ChevronRight className="size-3.5" />
+        </Button>
+      </div>
+
+      {/* Right: rows per page selector (3 to 10 rows) */}
+      <div className="flex items-center justify-end gap-2">
+        <label className="text-muted-foreground whitespace-nowrap">
+          Lignes / page :
+          <select
+            value={rowsPerPage}
+            onChange={(e) => onRowsPerPageChange(Number(e.target.value))}
+            disabled={isLoading}
+            className={`${SELECT_CLASS} ml-2`}
+            aria-label="Nombre de lignes par page"
+          >
+            {ROWS_PER_PAGE_OPTIONS.map((rows) => (
+              <option key={rows} value={rows}>
+                {rows} lignes ({rows * CATALOG_GRID_COLUMNS})
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </nav>
+  );
+}
