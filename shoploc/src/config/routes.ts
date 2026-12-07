@@ -39,6 +39,7 @@ export const ROUTES = {
     icon: Store,
   },
   storeDetail: (uid: string) => `/stores/${uid}`,
+  storeOrders: (uid: string) => `/stores/${uid}?tab=orders`,
   storeScan: (uid: string) => `/stores/${uid}/scan`,
   createStore: {
     path: '/stores/new',

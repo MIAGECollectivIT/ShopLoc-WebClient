@@ -28,6 +28,10 @@ import {
   Navigation,
 } from 'lucide-react';
 import { ClickAndCollectItineraryCard } from '@/components/ClickAndCollectItineraryCard';
+import {
+  StorePickupStatusBadge,
+  evaluatePickupDeadline,
+} from '@/components/StorePickupStatusBadge';
 
 export function CustomerOrdersSection() {
   const { token, isAuthenticated } = useAuth();
@@ -136,6 +140,42 @@ export function CustomerOrdersSection() {
     } catch {
       return dateString;
     }
+  };
+
+  const renderOrderHeaderStatusBadge = (order: OrderResponse) => {
+    const normalized = (order.status || '').toUpperCase();
+    if (normalized === 'PAID') {
+      const summaries = order.storeSummaries || [];
+      const readyCount = summaries.filter(
+        (s) => s.pickupStatus === 'READY_FOR_PICKUP' || s.pickupStatus === 'PICKED_UP'
+      ).length;
+      if (summaries.length > 0 && readyCount === summaries.length) {
+        return (
+          <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 px-2.5 py-0.5 font-medium">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Prête au retrait
+          </Badge>
+        );
+      }
+      if (readyCount > 0) {
+        return (
+          <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 px-2.5 py-0.5 font-medium">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Partiellement prête ({readyCount}/{summaries.length})
+          </Badge>
+        );
+      }
+      return (
+        <Badge
+          variant="outline"
+          className="text-amber-800 dark:text-amber-300 border-amber-400/50 bg-amber-500/10 flex items-center gap-1.5 px-2.5 py-0.5 font-medium"
+        >
+          <Clock className="w-3.5 h-3.5" />
+          Réglée &bull; En préparation
+        </Badge>
+      );
+    }
+    return renderStatusBadge(order.status);
   };
 
   const renderStatusBadge = (status: string) => {
@@ -328,7 +368,7 @@ export function CustomerOrdersSection() {
                         </div>
                       </div>
                     </div>
-                    <div>{renderStatusBadge(order.status)}</div>
+                    <div>{renderOrderHeaderStatusBadge(order)}</div>
                   </div>
                 </CardHeader>
 
@@ -362,28 +402,59 @@ export function CustomerOrdersSection() {
                     </div>
                   </div>
 
-                  {/* Stores breakdown */}
+                  {/* Stores breakdown with per-store pickup deadlines & alerts */}
                   {order.storeSummaries && order.storeSummaries.length > 0 && (
-                    <div className="pt-2 border-t border-border/40">
-                      <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                        <Store className="size-3.5 text-muted-foreground shrink-0" />
-                        <span>Commerces partenaires ({order.storeSummaries.length})</span>
+                    <div className="pt-2 border-t border-border/40 space-y-2">
+                      <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center justify-between gap-1.5">
+                        <span className="flex items-center gap-1.5">
+                          <Store className="size-3.5 text-muted-foreground shrink-0" />
+                          <span>Suivi par commerce ({order.storeSummaries.length})</span>
+                        </span>
+                        <a
+                          href={ROUTES.orderConfirmation.detail(order.orderReference)}
+                          className="text-[11px] normal-case font-semibold text-primary hover:underline"
+                        >
+                          Détail complet &rarr;
+                        </a>
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        {order.storeSummaries.map((summary) => (
-                          <div
-                            key={summary.storeUid}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-muted/60 border border-border/40 text-foreground font-medium"
-                          >
-                            <span className="font-semibold">{summary.storeName}</span>
-                            <span className="text-muted-foreground/60">•</span>
-                            <span className="text-muted-foreground">{summary.itemCount} art.</span>
-                            <span className="text-muted-foreground/60">•</span>
-                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
-                              {Number(summary.subtotal || 0).toFixed(2)} €
-                            </span>
-                          </div>
-                        ))}
+                      <div className="grid grid-cols-1 gap-2">
+                        {order.storeSummaries.map((summary) => {
+                          const evalDeadline = evaluatePickupDeadline(summary.pickupDeadline);
+                          const isApproachingOrOverdue =
+                            summary.pickupStatus === 'READY_FOR_PICKUP' &&
+                            (evalDeadline.urgency === 'urgent' ||
+                              evalDeadline.urgency === 'approaching' ||
+                              evalDeadline.urgency === 'overdue');
+
+                          return (
+                            <div
+                              key={summary.storeUid}
+                              className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs border ${
+                                isApproachingOrOverdue
+                                  ? 'bg-amber-500/5 border-amber-500/30'
+                                  : 'bg-muted/40 border-border/50'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5 text-foreground font-medium">
+                                <span className="font-semibold">{summary.storeName}</span>
+                                <span className="text-muted-foreground/60">&bull;</span>
+                                <span className="text-muted-foreground">
+                                  {summary.itemCount} art.
+                                </span>
+                                <span className="text-muted-foreground/60">&bull;</span>
+                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
+                                  {Number(summary.subtotal || 0).toFixed(2)} €
+                                </span>
+                              </div>
+
+                              <StorePickupStatusBadge
+                                summary={summary}
+                                orderStatus={order.status}
+                                compact={true}
+                              />
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

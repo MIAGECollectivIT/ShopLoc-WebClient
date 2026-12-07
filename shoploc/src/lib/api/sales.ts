@@ -3,7 +3,13 @@ import type {
   PaymentAuthorizationResponse,
   UserPaymentTransaction,
 } from '@/types/payment';
-import type { CreateOrderRequest, OrderResponse } from '@/types/order';
+import type {
+  CreateOrderRequest,
+  MerchantStoreOrderResponse,
+  OrderPickupNotificationResponse,
+  OrderResponse,
+  StorePickupStatus,
+} from '@/types/order';
 import type {
   OptimizeItineraryRequest,
   OptimizeItineraryResponse,
@@ -638,4 +644,159 @@ export async function debitWallet(request: WalletDebitRequest, token?: string): 
   }
 
   return (await res.json()) as Wallet;
+}
+
+function buildSalesAuthHeaders(token?: string, jsonBody = false): Record<string, string> {
+  const authToken = token || getAuthToken();
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (jsonBody) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+  return headers;
+}
+
+async function parseSalesApiError(res: Response, fallbackMessage: string): Promise<string> {
+  let errorDetail = `${fallbackMessage} (HTTP ${res.status})`;
+  try {
+    const errJson = await res.json();
+    if (errJson.details?.pickupDeadline) errorDetail = errJson.details.pickupDeadline;
+    else if (errJson.message) errorDetail = errJson.message;
+    else if (errJson.error) errorDetail = errJson.error;
+  } catch {
+    // Ignore non-JSON error payloads
+  }
+  return errorDetail;
+}
+
+/**
+ * Lists Click & Collect orders received by a specific merchant store (SLE-52).
+ */
+export async function getMerchantStoreOrders(
+  storeUid: string,
+  status?: StorePickupStatus,
+  token?: string
+): Promise<MerchantStoreOrderResponse[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  const endpoint = getApiEndpoint(
+    `/v1/sales/stores/${encodeURIComponent(storeUid)}/orders${query}`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: buildSalesAuthHeaders(token),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await parseSalesApiError(res, 'Impossible de charger les commandes du commerce')
+    );
+  }
+  return (await res.json()) as MerchantStoreOrderResponse[];
+}
+
+/**
+ * Validates Click & Collect readiness for a merchant store and sets/updates the pickup deadline (SLE-52).
+ */
+export async function validateMerchantOrderReady(
+  storeUid: string,
+  orderReference: string,
+  pickupDeadlineIso: string,
+  token?: string
+): Promise<MerchantStoreOrderResponse> {
+  const endpoint = getApiEndpoint(
+    `/v1/sales/stores/${encodeURIComponent(storeUid)}/orders/${encodeURIComponent(orderReference)}/ready`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'PATCH',
+    headers: buildSalesAuthHeaders(token, true),
+    body: JSON.stringify({ pickupDeadline: pickupDeadlineIso }),
+  });
+
+  if (!res.ok) {
+    throw new Error(await parseSalesApiError(res, 'Échec de la validation de la commande'));
+  }
+  return (await res.json()) as MerchantStoreOrderResponse;
+}
+
+/**
+ * Marks a store's Click & Collect items as collected in-store by the customer (SLE-52).
+ */
+export async function markMerchantOrderPickedUp(
+  storeUid: string,
+  orderReference: string,
+  token?: string
+): Promise<MerchantStoreOrderResponse> {
+  const endpoint = getApiEndpoint(
+    `/v1/sales/stores/${encodeURIComponent(storeUid)}/orders/${encodeURIComponent(orderReference)}/pickup`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'PATCH',
+    headers: buildSalesAuthHeaders(token),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await parseSalesApiError(res, 'Impossible de confirmer le retrait en boutique')
+    );
+  }
+  return (await res.json()) as MerchantStoreOrderResponse;
+}
+
+/**
+ * Retrieves recent Click & Collect in-app pickup notifications for the authenticated citizen (SLE-52).
+ */
+export async function getCustomerPickupNotifications(
+  token?: string
+): Promise<OrderPickupNotificationResponse[]> {
+  const endpoint = getApiEndpoint('/v1/sales/orders/notifications');
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: buildSalesAuthHeaders(token),
+  });
+
+  if (!res.ok) {
+    throw new Error(await parseSalesApiError(res, 'Impossible de récupérer les notifications'));
+  }
+  return (await res.json()) as OrderPickupNotificationResponse[];
+}
+
+export async function markPickupNotificationRead(
+  notificationUid: string,
+  token?: string
+): Promise<OrderPickupNotificationResponse> {
+  const endpoint = getApiEndpoint(
+    `/v1/sales/orders/notifications/${encodeURIComponent(notificationUid)}/read`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'PATCH',
+    headers: buildSalesAuthHeaders(token),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await parseSalesApiError(res, 'Impossible de marquer la notification comme lue')
+    );
+  }
+  return (await res.json()) as OrderPickupNotificationResponse;
+}
+
+export async function markAllPickupNotificationsRead(
+  token?: string
+): Promise<{ updatedCount: number }> {
+  const endpoint = getApiEndpoint('/v1/sales/orders/notifications/read-all');
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: buildSalesAuthHeaders(token),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await parseSalesApiError(res, 'Impossible de marquer les notifications comme lues')
+    );
+  }
+  return (await res.json()) as { updatedCount: number };
 }

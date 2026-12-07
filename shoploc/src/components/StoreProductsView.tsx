@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { useAuth } from '@/lib/auth';
+import { getMerchantStoreOrders } from '@/lib/api';
 import type { Store } from '@/types/store';
 import { ClientProductCatalog } from '@/components/ClientProductCatalog';
 import { StoreLoyaltyBanner } from '@/components/StoreLoyaltyBanner';
@@ -7,6 +8,11 @@ import { StoreOffersBanner } from '@/components/StoreOffersBanner';
 import { StoreClientGiftsCatalog } from '@/components/StoreClientGiftsCatalog';
 import { Skeleton } from '@/components/ui/skeleton';
 
+const MerchantOrdersDashboard = React.lazy(() =>
+  import('@/components/MerchantOrdersDashboard').then((m) => ({
+    default: m.MerchantOrdersDashboard,
+  }))
+);
 const MerchantCatalogDashboard = React.lazy(() =>
   import('@/components/MerchantCatalogDashboard').then((m) => ({
     default: m.MerchantCatalogDashboard,
@@ -58,10 +64,22 @@ import {
   Ban,
   AlertCircle,
   ShoppingBag,
+  ClipboardList,
   Crown,
   Tag,
   BarChart3,
 } from 'lucide-react';
+
+type MerchantViewMode =
+  | 'orders'
+  | 'merchant'
+  | 'offers'
+  | 'gifts'
+  | 'loyalty'
+  | 'scan'
+  | 'profile'
+  | 'benchmark'
+  | 'client';
 
 interface StoreProductsViewProps {
   store: Store;
@@ -71,9 +89,8 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   const { user, role, isAuthenticated, isLoading } = useAuth();
   const [mounted, setMounted] = React.useState(false);
   const [currentStore, setCurrentStore] = React.useState<Store>(store);
-  const [viewMode, setViewMode] = React.useState<
-    'merchant' | 'offers' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'benchmark' | 'client'
-  >('merchant');
+  const [viewMode, setViewMode] = React.useState<MerchantViewMode>('merchant');
+  const [pendingOrdersCount, setPendingOrdersCount] = React.useState<number>(0);
   const [clientActiveTab, setClientActiveTab] = React.useState<'products' | 'gifts' | 'vfp-gifts'>(
     'products'
   );
@@ -90,6 +107,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
         setClientActiveTab('gifts');
       }
       if (
+        param === 'orders' ||
         param === 'merchant' ||
         param === 'offers' ||
         param === 'gifts' ||
@@ -104,9 +122,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
     }
   }, []);
 
-  const handleTabChange = (
-    mode: 'merchant' | 'offers' | 'gifts' | 'loyalty' | 'scan' | 'profile' | 'benchmark' | 'client'
-  ) => {
+  const handleTabChange = (mode: MerchantViewMode) => {
     setViewMode(mode);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -127,6 +143,22 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   }, [isAuthenticated, user, role, store.ownerUid]);
 
   const storeUid: string = currentStore.uid;
+
+  // Fetch initial pending Click & Collect orders count for badge indicator
+  React.useEffect(() => {
+    if (!mounted || isLoading || !isOwnerOrAdmin || !storeUid) return;
+    let active = true;
+    getMerchantStoreOrders(storeUid, 'PENDING_PREPARATION')
+      .then((list) => {
+        if (active) setPendingOrdersCount(list.length);
+      })
+      .catch(() => {
+        // Non-blocking fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, [mounted, isLoading, isOwnerOrAdmin, storeUid]);
 
   if (!mounted || isLoading) {
     return (
@@ -287,6 +319,30 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
           >
             <button
               type="button"
+              onClick={() => handleTabChange('orders')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+                viewMode === 'orders'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
+              }`}
+            >
+              <ClipboardList className="size-4 shrink-0" />
+              <span>Commandes</span>
+              {pendingOrdersCount > 0 && (
+                <span
+                  className={`inline-flex items-center justify-center min-w-5 h-4 px-1.5 rounded-full text-[10px] font-bold ${
+                    viewMode === 'orders'
+                      ? 'bg-primary-foreground text-primary'
+                      : 'bg-amber-600 text-white'
+                  }`}
+                >
+                  {pendingOrdersCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleTabChange('merchant')}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
                 viewMode === 'merchant'
@@ -381,6 +437,13 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
 
       {/* Render selected view */}
       <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+        {viewMode === 'orders' && (
+          <MerchantOrdersDashboard
+            store={currentStore}
+            onPendingCountChange={setPendingOrdersCount}
+          />
+        )}
+
         {viewMode === 'merchant' && (
           <MerchantCatalogDashboard storeUid={storeUid} storeName={store.name} />
         )}

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { ClickAndCollectItineraryCard } from '@/components/ClickAndCollectItineraryCard';
+import { StorePickupStatusBadge } from '@/components/StorePickupStatusBadge';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/lib/auth';
@@ -615,6 +616,7 @@ export function OrderConfirmationPageView({
                     {summary.subtotal.toFixed(2)} €
                   </Badge>
                 </div>
+                <StorePickupStatusBadge summary={summary} orderStatus={order.status} />
               </CardHeader>
 
               <CardContent className="p-4 pt-3">
