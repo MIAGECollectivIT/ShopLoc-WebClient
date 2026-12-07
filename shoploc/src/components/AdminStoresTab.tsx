@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   Dialog,
   DialogContent,
@@ -16,6 +17,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Empty,
   EmptyHeader,
@@ -38,6 +46,7 @@ import {
   ChevronRight,
   Edit,
   User,
+  MoreHorizontal,
 } from 'lucide-react';
 
 interface AdminStoresTabProps {
@@ -77,7 +86,9 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
   const [query, setQuery] = React.useState('');
   const [debouncedQuery, setDebouncedQuery] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<string>('ALL');
+  const [hideRevoked, setHideRevoked] = React.useState(false);
   const [categoryFilter, setCategoryFilter] = React.useState<string>('ALL');
+  const [ownerFilter, setOwnerFilter] = React.useState<string>('ALL');
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [actionSuccessMessage, setActionSuccessMessage] = React.useState<string | null>(null);
@@ -129,10 +140,19 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
     return () => clearTimeout(timer);
   }, [query]);
 
+  // Read initial ownerId query parameter on client mount
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const ownerId = new URLSearchParams(window.location.search).get('ownerId');
+    if (ownerId && ownerId.trim()) {
+      setOwnerFilter(ownerId.trim());
+    }
+  }, []);
+
   // Reset pagination to page 1 on filter or search changes
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedQuery, statusFilter, categoryFilter]);
+  }, [debouncedQuery, statusFilter, hideRevoked, categoryFilter, ownerFilter]);
 
   // Fetch all stores (including revoked ones)
   const fetchStores = React.useCallback(async () => {
@@ -197,15 +217,23 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
       if (statusFilter === 'REVOKED' && store.status !== 'REVOKED') {
         return false;
       }
+      if (hideRevoked && store.status === 'REVOKED') {
+        return false;
+      }
 
       // Category filter
       if (categoryFilter !== 'ALL' && store.category !== categoryFilter) {
         return false;
       }
 
+      // Owner filter
+      if (ownerFilter !== 'ALL' && store.ownerUid !== ownerFilter) {
+        return false;
+      }
+
       return true;
     });
-  }, [stores, debouncedQuery, statusFilter, categoryFilter]);
+  }, [stores, debouncedQuery, statusFilter, hideRevoked, categoryFilter, ownerFilter]);
 
   // Sliced paginated list
   const totalPages = Math.max(1, Math.ceil(filteredStores.length / pageSize));
@@ -214,10 +242,29 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
     return filteredStores.slice(start, start + pageSize);
   }, [filteredStores, currentPage, pageSize]);
 
+  const clearOwnerFilter = () => {
+    setOwnerFilter('ALL');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('ownerId');
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
+
+  const hasActiveFilters = Boolean(
+    query ||
+    statusFilter !== 'ALL' ||
+    hideRevoked ||
+    categoryFilter !== 'ALL' ||
+    ownerFilter !== 'ALL'
+  );
+
   const handleClearFilters = () => {
     setQuery('');
     setStatusFilter('ALL');
+    setHideRevoked(false);
     setCategoryFilter('ALL');
+    clearOwnerFilter();
   };
 
   // Confirm Revocation
@@ -296,7 +343,13 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
             <span className="text-muted-foreground ml-1">Statut :</span>
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                const nextStatus = e.target.value;
+                setStatusFilter(nextStatus);
+                if (nextStatus === 'REVOKED') {
+                  setHideRevoked(false);
+                }
+              }}
               className="bg-transparent text-foreground border-none text-xs focus:outline-none pr-2 py-0.5 cursor-pointer font-medium"
               aria-label="Filtrer par statut"
             >
@@ -305,6 +358,22 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
               <option value="REVOKED">Révoqués uniquement</option>
             </select>
           </div>
+
+          {/* Quick toggle to hide revoked stores */}
+          <label className="inline-flex items-center gap-2 text-xs bg-muted/60 px-2.5 py-1.5 rounded-lg border cursor-pointer select-none">
+            <Switch
+              size="sm"
+              checked={hideRevoked}
+              onCheckedChange={(checked) => {
+                setHideRevoked(checked);
+                if (checked && statusFilter === 'REVOKED') {
+                  setStatusFilter('ALL');
+                }
+              }}
+              aria-label="Masquer les commerces révoqués"
+            />
+            <span className="font-medium text-foreground">Masquer révoqués</span>
+          </label>
 
           {/* Category Filter */}
           {availableCategories.length > 0 && (
@@ -326,7 +395,24 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
             </div>
           )}
 
-          {(query || statusFilter !== 'ALL' || categoryFilter !== 'ALL') && (
+          {ownerFilter !== 'ALL' && (
+            <div className="inline-flex items-center gap-1.5 text-xs bg-primary/10 text-primary border border-primary/25 px-2.5 py-1 rounded-lg font-medium">
+              <User className="size-3.5 shrink-0" />
+              <span className="truncate max-w-[180px]">
+                {partnerMap.get(ownerFilter)?.name ?? ownerFilter}
+              </span>
+              <button
+                type="button"
+                onClick={clearOwnerFilter}
+                className="hover:text-foreground p-0.5 rounded-full cursor-pointer"
+                aria-label="Retirer le filtre commerçant"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          )}
+
+          {hasActiveFilters && (
             <Button
               variant="ghost"
               size="sm"
@@ -435,7 +521,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
                           const partner = partnerMap.get(store.ownerUid);
                           return (
                             <a
-                              href={`${ROUTES.profile.path}?userId=${store.ownerUid}`}
+                              href={ROUTES.profileDetail(store.ownerUid)}
                               className="text-xs font-medium text-foreground hover:text-primary hover:underline flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded group text-left"
                               title="Consulter le profil de cet utilisateur"
                             >
@@ -475,55 +561,60 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
 
                     {/* Actions */}
                     <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {store.status === 'ACTIVE' ? (
-                          <>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
                             <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleOpenEdit(store)}
-                              className="h-8 px-2.5 text-xs gap-1 hover:bg-muted"
-                              title="Modifier les informations du commerce"
-                            >
-                              <Edit className="size-3.5 text-primary" />
-                              <span>Modifier</span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setRevokingStore(store)}
-                              className="h-8 px-2.5 text-xs gap-1 text-destructive hover:bg-destructive/10 border-destructive/30"
-                              title="Révoquer ce commerce partenaire"
-                            >
-                              <AlertTriangle className="size-3.5" />
-                              <span>Révoquer</span>
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled
-                              className="h-8 px-2.5 text-xs gap-1 opacity-50 cursor-not-allowed"
-                              title="Un commerce révoqué ne peut pas être modifié directement. Réactivez-le d'abord."
-                            >
-                              <Edit className="size-3.5" />
-                              <span>Modifier</span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setReactivatingStore(store)}
-                              className="h-8 px-2.5 text-xs gap-1 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10 border-emerald-500/30"
-                              title="Réactiver ce commerce révoqué"
-                            >
-                              <RotateCcw className="size-3.5" />
-                              <span>Réactiver</span>
-                            </Button>
-                          </>
-                        )}
-                      </div>
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-8"
+                              aria-label={`Actions pour ${store.name}`}
+                            />
+                          }
+                        >
+                          <MoreHorizontal className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                          {store.uid && (
+                            <DropdownMenuItem render={<a href={ROUTES.storeDetail(store.uid)} />}>
+                              <ExternalLink className="size-4" />
+                              <span>Consulter la fiche</span>
+                            </DropdownMenuItem>
+                          )}
+
+                          {store.status === 'ACTIVE' ? (
+                            <>
+                              <DropdownMenuItem onClick={() => handleOpenEdit(store)}>
+                                <Edit className="size-4 text-primary" />
+                                <span>Modifier</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => setRevokingStore(store)}
+                              >
+                                <AlertTriangle className="size-4" />
+                                <span>Révoquer</span>
+                              </DropdownMenuItem>
+                            </>
+                          ) : (
+                            <>
+                              <DropdownMenuItem disabled>
+                                <Edit className="size-4" />
+                                <span>Modifier (révoqué)</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => setReactivatingStore(store)}
+                                className="text-emerald-600 dark:text-emerald-400"
+                              >
+                                <RotateCcw className="size-4" />
+                                <span>Réactiver</span>
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                 ))}
@@ -581,12 +672,29 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
             </EmptyMedia>
             <EmptyTitle>Aucun commerce trouvé</EmptyTitle>
             <EmptyDescription>
-              {query || statusFilter !== 'ALL' || categoryFilter !== 'ALL'
+              {hasActiveFilters
                 ? 'Aucun commerce partenaire ne correspond aux filtres sélectionnés.'
                 : 'Aucun commerce partenaire enregistré dans le système.'}
             </EmptyDescription>
           </EmptyHeader>
-          {(query || statusFilter !== 'ALL' || categoryFilter !== 'ALL') && (
+          {ownerFilter !== 'ALL' && (
+            <div className="inline-flex items-center gap-1.5 text-xs bg-primary/10 text-primary border border-primary/25 px-2.5 py-1 rounded-lg font-medium">
+              <User className="size-3.5 shrink-0" />
+              <span className="truncate max-w-[180px]">
+                {partnerMap.get(ownerFilter)?.name ?? ownerFilter}
+              </span>
+              <button
+                type="button"
+                onClick={clearOwnerFilter}
+                className="hover:text-foreground p-0.5 rounded-full cursor-pointer"
+                aria-label="Retirer le filtre commerçant"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          )}
+
+          {hasActiveFilters && (
             <div className="pt-4 flex justify-center">
               <Button
                 variant="secondary"

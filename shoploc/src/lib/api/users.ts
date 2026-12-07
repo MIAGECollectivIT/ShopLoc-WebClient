@@ -2,9 +2,11 @@ import type {
   UserRegistrationRequest,
   UserLoginRequest,
   UserResponse,
+  EmailNotificationPreferences,
   AuthResponse,
   UserRole,
   AdminUserUpdateRequest,
+  AdminRevokeUserRequest,
   AdminUserPageResponse,
   VehicleResponse,
   CustomerIdentificationResponse,
@@ -94,6 +96,7 @@ export async function getAdminUsers(params?: {
   query?: string;
   role?: UserRole;
   locked?: boolean;
+  revoked?: boolean;
   eligibleForStore?: boolean;
   from?: string;
   to?: string;
@@ -110,6 +113,9 @@ export async function getAdminUsers(params?: {
   }
   if (params?.locked !== undefined) {
     searchParams.set('locked', String(params.locked));
+  }
+  if (params?.revoked !== undefined) {
+    searchParams.set('revoked', String(params.revoked));
   }
   if (params?.eligibleForStore !== undefined) {
     searchParams.set('eligibleForStore', String(params.eligibleForStore));
@@ -227,6 +233,60 @@ export async function unlockAdminUser(id: string, authToken?: string): Promise<U
     throw new Error(
       err.message || `Impossible de déverrouiller l'utilisateur (HTTP ${res.status})`
     );
+  }
+
+  return await res.json();
+}
+
+/**
+ * Permanently revokes a user account (blocks login and invalidates active JWT sessions).
+ * Only accessible by ADMIN users.
+ */
+
+export async function revokeAdminUser(
+  id: string,
+  payload?: AdminRevokeUserRequest,
+  authToken?: string
+): Promise<UserResponse> {
+  const endpoint = getUsersApiEndpoint(`/v1/admin/users/${encodeURIComponent(id)}/revoke`);
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload ?? {}),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Impossible de révoquer l'utilisateur (HTTP ${res.status})`);
+  }
+
+  return await res.json();
+}
+
+/**
+ * Restores a previously revoked user account (cancels revocation).
+ * Only accessible by ADMIN users.
+ */
+
+export async function restoreAdminUser(id: string, authToken?: string): Promise<UserResponse> {
+  const endpoint = getUsersApiEndpoint(`/v1/admin/users/${encodeURIComponent(id)}/restore`);
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Impossible de réactiver l'utilisateur (HTTP ${res.status})`);
   }
 
   return await res.json();
@@ -446,6 +506,17 @@ export async function loginUser(credentials: UserLoginRequest): Promise<UserResp
   }
 
   if (res.status === 401 || res.status === 404) {
+    try {
+      const errorJson = await res.json();
+      const serverMessage = errorJson?.message || errorJson?.detail || '';
+      if (typeof serverMessage === 'string' && /r[ée]voqu[ée]|revoked/i.test(serverMessage)) {
+        throw new Error(serverMessage);
+      }
+    } catch (err) {
+      if (err instanceof Error && /r[ée]voqu[ée]|revoked/i.test(err.message)) {
+        throw err;
+      }
+    }
     throw new Error('Identifiants incorrects (email ou mot de passe invalide).');
   }
 
@@ -924,4 +995,88 @@ export async function updateCitizenCardEmailSetting(
     effectiveEmail: resolvedEmail,
     customized: resolvedCustomized,
   };
+}
+
+export async function getNotificationPreferences(
+  authToken?: string
+): Promise<EmailNotificationPreferences> {
+  const endpoint = getUsersApiEndpoint('/v1/users/me/notification-preferences');
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (res.status === 401) {
+    throw new Error('Authentification requise pour consulter vos préférences.');
+  }
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => null);
+    throw new Error(
+      errorBody?.message || `Impossible de charger les préférences (HTTP ${res.status})`
+    );
+  }
+
+  const raw = (await res.json()) as Record<string, unknown>;
+  return {
+    stockAlertsEnabled: raw.stockAlertsEnabled !== false,
+  };
+}
+
+export async function updateNotificationPreferences(
+  payload: Partial<EmailNotificationPreferences>,
+  authToken?: string
+): Promise<EmailNotificationPreferences> {
+  const endpoint = getUsersApiEndpoint('/v1/users/me/notification-preferences');
+  const token = authToken || getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (res.status === 401) {
+    throw new Error('Authentification requise pour modifier vos préférences.');
+  }
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => null);
+    throw new Error(errorBody?.message || `Erreur lors de la mise à jour (HTTP ${res.status})`);
+  }
+
+  const raw = (await res.json()) as Record<string, unknown>;
+  return {
+    stockAlertsEnabled: raw.stockAlertsEnabled !== false,
+  };
+}
+
+export async function unsubscribeStockAlerts(
+  userId: string,
+  token: string
+): Promise<{ status: string }> {
+  const endpoint = getUsersApiEndpoint(
+    `/v1/users/${encodeURIComponent(userId)}/stock-alerts/unsubscribe`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => null);
+    throw new Error(
+      errorBody?.message || `Lien de désinscription invalide ou expiré (HTTP ${res.status})`
+    );
+  }
+
+  return (await res.json()) as { status: string };
 }

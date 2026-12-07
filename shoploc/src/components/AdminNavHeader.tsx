@@ -1,7 +1,7 @@
 import { cn } from 'cn';
 import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/button';
-import { Users, Store, ShieldCheck, ArrowRight, Settings } from 'lucide-react';
+import { Users, Store, ShieldCheck, Settings } from 'lucide-react';
 
 interface AdminNavHeaderProps {
   activeNav: 'users' | 'stores' | 'settings';
@@ -27,15 +27,6 @@ export function AdminNavHeader({ activeNav }: AdminNavHeaderProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={ROUTES.adminPartners.path} />}
-            className="text-xs h-8 gap-1.5"
-          >
-            <span>Affiliations Partenaires</span>
-            <ArrowRight className="size-3.5" />
-          </Button>
           <Button
             variant="default"
             size="sm"

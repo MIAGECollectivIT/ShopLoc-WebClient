@@ -6,6 +6,11 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 const CartDrawer = React.lazy(() =>
   import('./CartDrawer').then((m) => ({ default: m.CartDrawer }))
 );
+const NotificationBellDropdown = React.lazy(() =>
+  import('./NotificationBellDropdown').then((m) => ({
+    default: m.NotificationBellDropdown,
+  }))
+);
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ROUTES } from '@/config/routes';
@@ -31,7 +36,7 @@ export function Header({ currentPath }: HeaderProps) {
 
   React.useEffect(() => {
     let active = true;
-    if (user?.id && (role === 'CLIENT' || role === 'ADMIN')) {
+    if (user?.id && (role === 'CLIENT' || role === 'MERCHANT' || role === 'ADMIN')) {
       getUserVfpStatus(user.id)
         .then((res) => {
           if (active && res) {
@@ -154,6 +159,12 @@ export function Header({ currentPath }: HeaderProps) {
                 <span className="hidden sm:inline">{ROUTES.register.label}</span>
               </a>
             </>
+          )}
+
+          {showAuthenticatedState && (
+            <React.Suspense fallback={null}>
+              <NotificationBellDropdown />
+            </React.Suspense>
           )}
 
           <React.Suspense fallback={null}>

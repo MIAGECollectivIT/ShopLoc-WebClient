@@ -485,6 +485,7 @@ export function GlobalGiftCatalog() {
               isLoadingUserPoints={isLoadingPoints}
               isVfp={isVfp}
               hasPriorPurchase={eligibleStoreUids.includes(gift.storeUid)}
+              redirectToStore
             />
           ))}
         </div>

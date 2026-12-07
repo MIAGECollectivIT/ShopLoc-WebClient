@@ -1,5 +1,9 @@
+import type { AppliedOfferDto } from './offer';
+
 export type OrderStatus =
   'PENDING_PAYMENT' | 'PAID' | 'CANCELLED' | 'DELIVERED' | 'COMPLETED' | 'EXPIRED';
+
+export type StorePickupStatus = 'PENDING_PREPARATION' | 'READY_FOR_PICKUP' | 'PICKED_UP';
 
 export type OrderItemType = 'PRODUCT' | 'GIFT';
 
@@ -38,6 +42,10 @@ export interface OrderStoreSummaryResponse {
   subtotal: number;
   itemCount: number;
   items: OrderItemResponse[];
+  pickupStatus?: StorePickupStatus | null;
+  pickupDeadline?: string | null;
+  validatedAt?: string | null;
+  pickedUpAt?: string | null;
 }
 
 export interface OrderResponse {
@@ -56,4 +64,43 @@ export interface OrderResponse {
   receiptSentAt?: string | null;
   updatedAt?: string | null;
   totalPointsCost?: number;
+  discountAmount?: number;
+  appliedOffers?: AppliedOfferDto[];
+}
+
+export interface MerchantStoreOrderResponse {
+  orderUid: string;
+  orderReference: string;
+  storeUid: string;
+  storeName: string;
+  clientCode?: string | null;
+  orderStatus: OrderStatus;
+  pickupStatus: StorePickupStatus;
+  storeSubtotal: number;
+  storeItemCount: number;
+  items: OrderItemResponse[];
+  createdAt: string;
+  pickupDeadline?: string | null;
+  validatedAt?: string | null;
+  pickedUpAt?: string | null;
+}
+
+export interface ValidateStoreOrderPickupRequest {
+  pickupDeadline: string;
+}
+
+export type OrderPickupNotificationType = 'ORDER_READY' | 'DEADLINE_UPDATED';
+
+export interface OrderPickupNotificationResponse {
+  uid: string;
+  orderReference: string;
+  storeUid: string;
+  storeName: string;
+  notificationType: OrderPickupNotificationType;
+  title: string;
+  message: string;
+  pickupDeadline: string;
+  read: boolean;
+  readAt?: string | null;
+  createdAt: string;
 }

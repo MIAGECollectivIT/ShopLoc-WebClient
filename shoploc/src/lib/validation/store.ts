@@ -277,6 +277,20 @@ export const createStoreValidationSchema = createStoreZodSchema;
 export type CreateStoreFormData = z.infer<typeof createStoreZodSchema>;
 
 /**
+ * Edit-mode schema: RIB/IBAN is optional when updating an existing store
+ * (validated only if a non-empty value is entered).
+ */
+export const editStoreZodSchema = createStoreZodSchema.extend({
+  rib: z
+    .string()
+    .trim()
+    .refine((val) => !val || isValidRibOrIban(val), {
+      message:
+        'Le format ou la clé algorithmique du RIB/IBAN est invalide (RIB français 23 car. ou IBAN valide)',
+    }),
+});
+
+/**
  * Zod schemas for merchant store profile unit patch updates.
  */
 export const storeAddressPatchSchema = z.object({

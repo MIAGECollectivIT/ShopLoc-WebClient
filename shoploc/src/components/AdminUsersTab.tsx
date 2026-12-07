@@ -1,11 +1,13 @@
 import * as React from 'react';
 import type { UserResponse, UserRole } from '@/types/user';
-import { getAdminUsers, unlockAdminUser } from '@/lib/api';
+import { getAdminUsers, unlockAdminUser, restoreAdminUser } from '@/lib/api';
 import { UserProfileEditDialog } from '@/components/UserProfileEditDialog';
+import { AdminRevokeUserModal } from '@/components/AdminRevokeUserModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   Dialog,
   DialogContent,
@@ -14,6 +16,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Empty,
   EmptyHeader,
@@ -35,6 +44,10 @@ import {
   CheckCircle2,
   ExternalLink,
   Lock,
+  Ban,
+  RotateCcw,
+  Store,
+  MoreHorizontal,
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 
@@ -77,6 +90,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   const [debouncedQuery, setDebouncedQuery] = React.useState('');
   const [roleFilter, setRoleFilter] = React.useState<string>('ALL');
   const [securityFilter, setSecurityFilter] = React.useState<string>('ALL');
+  const [hideRevoked, setHideRevoked] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const [pageSize] = React.useState(10);
   const [totalPages, setTotalPages] = React.useState(1);
@@ -91,6 +105,13 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   // Unlock confirmation state
   const [unlockTargetUser, setUnlockTargetUser] = React.useState<UserResponse | null>(null);
   const [isSubmittingUnlock, setIsSubmittingUnlock] = React.useState(false);
+
+  // Revoke modal state
+  const [revokeTargetUser, setRevokeTargetUser] = React.useState<UserResponse | null>(null);
+
+  // Restore confirmation state
+  const [restoreTargetUser, setRestoreTargetUser] = React.useState<UserResponse | null>(null);
+  const [isSubmittingRestore, setIsSubmittingRestore] = React.useState(false);
 
   // Debounce search input by 300ms
   React.useEffect(() => {
@@ -107,13 +128,26 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     setError(null);
     try {
       const roleParam = roleFilter === 'ALL' ? undefined : (roleFilter as UserRole);
-      const lockedParam =
-        securityFilter === 'LOCKED' ? true : securityFilter === 'ACTIVE' ? false : undefined;
+      let lockedParam: boolean | undefined;
+      let revokedParam: boolean | undefined;
+
+      if (securityFilter === 'ACTIVE') {
+        lockedParam = false;
+        revokedParam = false;
+      } else if (securityFilter === 'LOCKED') {
+        lockedParam = true;
+        revokedParam = false;
+      } else if (securityFilter === 'REVOKED') {
+        revokedParam = true;
+      } else if (hideRevoked) {
+        revokedParam = false;
+      }
 
       const pageResponse = await getAdminUsers({
         query: debouncedQuery.trim() || undefined,
         role: roleParam,
         locked: lockedParam,
+        revoked: revokedParam,
         page,
         size: pageSize,
       });
@@ -128,7 +162,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [debouncedQuery, roleFilter, securityFilter, page, pageSize]);
+  }, [debouncedQuery, roleFilter, securityFilter, hideRevoked, page, pageSize]);
 
   React.useEffect(() => {
     fetchUsers();
@@ -142,10 +176,15 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     }
   }, [actionSuccessMessage]);
 
+  const hasActiveFilters = Boolean(
+    query || roleFilter !== 'ALL' || securityFilter !== 'ALL' || hideRevoked
+  );
+
   const handleClearFilters = () => {
     setQuery('');
     setRoleFilter('ALL');
     setSecurityFilter('ALL');
+    setHideRevoked(false);
     setPage(0);
   };
 
@@ -171,6 +210,26 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
       );
     } finally {
       setIsSubmittingUnlock(false);
+    }
+  };
+
+  // Restore Revoked User Account
+  const handleConfirmRestore = async () => {
+    if (!restoreTargetUser) return;
+    setIsSubmittingRestore(true);
+    try {
+      await restoreAdminUser(restoreTargetUser.id);
+      setActionSuccessMessage(
+        `Le compte de ${restoreTargetUser.firstName} ${restoreTargetUser.lastName} a été réactivé.`
+      );
+      setRestoreTargetUser(null);
+      await fetchUsers();
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Erreur lors de la réactivation du compte utilisateur.'
+      );
+    } finally {
+      setIsSubmittingRestore(false);
     }
   };
 
@@ -202,6 +261,18 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   };
 
   const getStatusBadge = (user: UserResponse) => {
+    if (user.isRevoked) {
+      return (
+        <Badge
+          variant="destructive"
+          className="text-[10px] uppercase font-semibold flex items-center gap-1"
+          title={user.revocationReason || undefined}
+        >
+          <Ban className="size-2.5" />
+          Révoqué
+        </Badge>
+      );
+    }
     if (user.isLocked) {
       return (
         <Badge
@@ -283,46 +354,85 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
           )}
         </div>
 
-        {/* Dropdowns Filters */}
+        {/* Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Role Filter */}
-          <div className="flex items-center gap-1.5 text-xs bg-muted/60 p-1 rounded-lg border">
-            <span className="text-muted-foreground ml-1">Rôle :</span>
-            <select
-              value={roleFilter}
-              onChange={(e) => {
-                setRoleFilter(e.target.value);
-                setPage(0);
-              }}
-              className="bg-transparent text-foreground border-none text-xs focus:outline-none pr-2 py-0.5 cursor-pointer font-medium"
-              aria-label="Filtrer par rôle"
-            >
-              <option value="ALL">Tous les rôles</option>
-              <option value="CLIENT">Citoyen (Client)</option>
-              <option value="MERCHANT">Commerçant</option>
-              <option value="ADMIN">Administrateur</option>
-            </select>
+          {/* Role Quick-Filter Pills */}
+          <div
+            role="group"
+            aria-label="Filtrer par rôle"
+            className="inline-flex items-center gap-1 rounded-lg border bg-muted/60 p-1 text-xs"
+          >
+            {(
+              [
+                { value: 'ALL', label: 'Tous' },
+                { value: 'CLIENT', label: 'Citoyens' },
+                { value: 'MERCHANT', label: 'Commerçants' },
+                { value: 'ADMIN', label: 'Admins' },
+              ] as const
+            ).map((option) => {
+              const isActive = roleFilter === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    setRoleFilter(option.value);
+                    setPage(0);
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-background text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Security Status Filter */}
           <div className="flex items-center gap-1.5 text-xs bg-muted/60 p-1 rounded-lg border">
-            <span className="text-muted-foreground ml-1">Accès :</span>
+            <span className="text-muted-foreground ml-1">Statut :</span>
             <select
               value={securityFilter}
               onChange={(e) => {
-                setSecurityFilter(e.target.value);
+                const nextStatus = e.target.value;
+                setSecurityFilter(nextStatus);
+                if (nextStatus === 'REVOKED') {
+                  setHideRevoked(false);
+                }
                 setPage(0);
               }}
               className="bg-transparent text-foreground border-none text-xs focus:outline-none pr-2 py-0.5 cursor-pointer font-medium"
-              aria-label="Filtrer par état de verrouillage"
+              aria-label="Filtrer par statut de compte"
             >
               <option value="ALL">Tous les statuts</option>
               <option value="ACTIVE">Actifs uniquement</option>
               <option value="LOCKED">Verrouillés uniquement</option>
+              <option value="REVOKED">Révoqués uniquement</option>
             </select>
           </div>
 
-          {(query || roleFilter !== 'ALL' || securityFilter !== 'ALL') && (
+          {/* Quick toggle to hide revoked accounts */}
+          <label className="inline-flex items-center gap-2 text-xs bg-muted/60 px-2.5 py-1.5 rounded-lg border cursor-pointer select-none">
+            <Switch
+              size="sm"
+              checked={hideRevoked}
+              onCheckedChange={(checked) => {
+                setHideRevoked(checked);
+                if (checked && securityFilter === 'REVOKED') {
+                  setSecurityFilter('ALL');
+                }
+                setPage(0);
+              }}
+              aria-label="Masquer les utilisateurs révoqués"
+            />
+            <span className="font-medium text-foreground">Masquer révoqués</span>
+          </label>
+
+          {hasActiveFilters && (
             <Button
               variant="ghost"
               size="sm"
@@ -385,14 +495,14 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                   <tr
                     key={user.id}
                     className={`hover:bg-muted/40 transition-colors ${
-                      user.isLocked ? 'bg-amber-500/5' : ''
+                      user.isRevoked ? 'bg-destructive/5' : user.isLocked ? 'bg-amber-500/5' : ''
                     }`}
                   >
                     {/* User Identity */}
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <a
-                          href={`${ROUTES.profile.path}?userId=${user.id}`}
+                          href={ROUTES.profileDetail(user.id)}
                           className="size-9 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-xs border border-primary/20 shrink-0 hover:bg-primary/20 transition-colors cursor-pointer"
                           title={`Consulter le profil de ${user.firstName} ${user.lastName}`}
                         >
@@ -400,7 +510,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                         </a>
                         <div className="min-w-0">
                           <a
-                            href={`${ROUTES.profile.path}?userId=${user.id}`}
+                            href={ROUTES.profileDetail(user.id)}
                             className="font-semibold text-foreground hover:text-primary hover:underline transition-colors flex items-center gap-1.5 truncate max-w-[220px] group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-sm cursor-pointer"
                             title={`Consulter le profil de ${user.firstName} ${user.lastName}`}
                           >
@@ -443,30 +553,77 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
 
                     {/* Actions */}
                     <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleOpenEdit(user)}
-                          className="h-8 px-2.5 text-xs gap-1"
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-8"
+                              aria-label={`Actions pour ${user.firstName} ${user.lastName}`}
+                            />
+                          }
                         >
-                          <Edit className="size-3.5" />
-                          <span>Modifier</span>
-                        </Button>
+                          <MoreHorizontal className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                          {user.role === 'MERCHANT' && (
+                            <DropdownMenuItem
+                              render={
+                                <a
+                                  href={`${ROUTES.adminStores.path}?ownerId=${encodeURIComponent(user.id)}`}
+                                />
+                              }
+                            >
+                              <Store className="size-4 text-primary" />
+                              <span>
+                                Voir les commerces
+                                {typeof user.storesCount === 'number'
+                                  ? ` (${user.storesCount})`
+                                  : ''}
+                              </span>
+                            </DropdownMenuItem>
+                          )}
 
-                        {user.isLocked && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setUnlockTargetUser(user)}
-                            className="h-8 px-2.5 text-xs gap-1 text-amber-700 dark:text-amber-300"
-                            title="Déverrouiller le compte"
-                          >
-                            <Unlock className="size-3.5" />
-                            <span>Débloquer</span>
-                          </Button>
-                        )}
-                      </div>
+                          <DropdownMenuItem onClick={() => handleOpenEdit(user)}>
+                            <Edit className="size-4" />
+                            <span>Modifier</span>
+                          </DropdownMenuItem>
+
+                          {user.isLocked && !user.isRevoked && (
+                            <DropdownMenuItem
+                              onClick={() => setUnlockTargetUser(user)}
+                              className="text-amber-700 dark:text-amber-300"
+                            >
+                              <Unlock className="size-4" />
+                              <span>Débloquer</span>
+                            </DropdownMenuItem>
+                          )}
+
+                          {user.role !== 'ADMIN' && (
+                            <>
+                              <DropdownMenuSeparator />
+                              {!user.isRevoked ? (
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={() => setRevokeTargetUser(user)}
+                                >
+                                  <Ban className="size-4" />
+                                  <span>Révoquer</span>
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem
+                                  onClick={() => setRestoreTargetUser(user)}
+                                  className="text-emerald-600 dark:text-emerald-400"
+                                >
+                                  <RotateCcw className="size-4" />
+                                  <span>Réactiver</span>
+                                </DropdownMenuItem>
+                              )}
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                 ))}
@@ -523,12 +680,12 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
             </EmptyMedia>
             <EmptyTitle>Aucun utilisateur trouvé</EmptyTitle>
             <EmptyDescription>
-              {query || roleFilter !== 'ALL' || securityFilter !== 'ALL'
+              {hasActiveFilters
                 ? 'Aucun compte ne correspond aux filtres de recherche sélectionnés.'
                 : 'Aucun compte utilisateur enregistré dans le système.'}
             </EmptyDescription>
           </EmptyHeader>
-          {(query || roleFilter !== 'ALL' || securityFilter !== 'ALL') && (
+          {hasActiveFilters && (
             <div className="pt-4 flex justify-center">
               <Button
                 variant="secondary"
@@ -606,6 +763,74 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
               className="bg-amber-600 hover:bg-amber-700 text-white"
             >
               {isSubmittingUnlock ? 'Déverrouillage...' : 'Confirmer le déverrouillage'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Revoke User Modal */}
+      <AdminRevokeUserModal
+        open={!!revokeTargetUser}
+        onOpenChange={(open) => !open && setRevokeTargetUser(null)}
+        user={revokeTargetUser}
+        onSuccess={(_, summaryMessage) => {
+          setActionSuccessMessage(summaryMessage);
+          fetchUsers();
+        }}
+      />
+
+      {/* Restore Revoked User Confirmation Modal */}
+      <Dialog
+        open={!!restoreTargetUser}
+        onOpenChange={(open) => !open && !isSubmittingRestore && setRestoreTargetUser(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+              <RotateCcw className="size-5" />
+              Réactiver le compte utilisateur
+            </DialogTitle>
+            <DialogDescription className="space-y-2 pt-2">
+              <p>
+                Voulez-vous annuler la révocation du compte de{' '}
+                <strong className="text-foreground">
+                  {restoreTargetUser?.firstName} {restoreTargetUser?.lastName}
+                </strong>{' '}
+                ({restoreTargetUser?.email}) ?
+              </p>
+              {restoreTargetUser?.revocationReason && (
+                <p className="text-xs text-muted-foreground">
+                  Motif initial :{' '}
+                  <span className="text-foreground font-medium">
+                    {restoreTargetUser.revocationReason}
+                  </span>
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                L&apos;utilisateur pourra immédiatement se reconnecter à la plateforme. Les
+                commerces précédemment réaffectés ou révoqués restent en l&apos;état.
+              </p>
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setRestoreTargetUser(null)}
+              disabled={isSubmittingRestore}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleConfirmRestore}
+              disabled={isSubmittingRestore}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {isSubmittingRestore ? 'Réactivation...' : 'Confirmer la réactivation'}
             </Button>
           </DialogFooter>
         </DialogContent>

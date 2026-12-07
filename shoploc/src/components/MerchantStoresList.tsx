@@ -12,7 +12,7 @@ import {
   EmptyDescription,
 } from '@/components/ui/empty';
 import { ROUTES } from '@/config/routes';
-import { Store as StoreIcon, PlusCircle, AlertCircle } from 'lucide-react';
+import { Store as StoreIcon, PlusCircle, AlertCircle, ClipboardList } from 'lucide-react';
 
 export function MerchantStoresList() {
   const { user, role, isAuthenticated, isLoading: authLoading } = useAuth();
@@ -113,7 +113,33 @@ export function MerchantStoresList() {
       {stores.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           {stores.map((store) => (
-            <StoreCard key={store.uid} store={store} />
+            <StoreCard
+              key={store.uid}
+              store={store}
+              footerActions={
+                store.uid ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-xs"
+                      render={<a href={ROUTES.storeOrders(store.uid)} />}
+                    >
+                      <ClipboardList className="size-3.5 text-primary" />
+                      <span>Commandes</span>
+                    </Button>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="text-xs"
+                      render={<a href={ROUTES.storeDetail(store.uid)} />}
+                    >
+                      Gérer
+                    </Button>
+                  </>
+                ) : undefined
+              }
+            />
           ))}
         </div>
       ) : (

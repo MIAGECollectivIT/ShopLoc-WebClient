@@ -20,6 +20,9 @@ export interface UserResponse {
   email: string;
   role: UserRole;
   isLocked?: boolean;
+  isRevoked?: boolean;
+  revokedAt?: string | null;
+  revocationReason?: string | null;
   firstName: string;
   lastName: string;
   birthDate: string;
@@ -29,6 +32,11 @@ export interface UserResponse {
   createdAt: string;
   updatedAt: string;
   storesCount?: number;
+  stockAlertsEnabled?: boolean;
+}
+
+export interface EmailNotificationPreferences {
+  stockAlertsEnabled: boolean;
 }
 
 export interface AdminUserUpdateRequest {
@@ -36,6 +44,12 @@ export interface AdminUserUpdateRequest {
   lastName: string;
   email: string;
   role?: UserRole;
+}
+
+export interface AdminRevokeUserRequest {
+  reason?: string;
+  storeResolutionSummary?: string;
+  force?: boolean;
 }
 
 export interface AdminUserPageResponse {

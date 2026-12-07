@@ -47,7 +47,7 @@ export interface PhysicalGiftRedemptionViewProps {
 }
 
 /**
- * Merchant physical gift redemption view (Story SLE-43).
+ * Merchant physical gift redemption view.
  * Displays all active store gifts (without stock display/check), live customer points balance,
  * multi-gift selection with quantities, live total points accumulation, and pre-confirmation
  * balance re-verification before atomic deduction.

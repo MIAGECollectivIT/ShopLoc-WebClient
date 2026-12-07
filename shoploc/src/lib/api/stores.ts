@@ -11,6 +11,7 @@ import type {
   ProductUpdateRequest,
   StockUpdateRequest,
 } from '@/types/product';
+import type { StoreOffer, StoreOfferRequest } from '@/types/offer';
 import { getAuthToken } from '../auth';
 import { fetchWithTimeout, getApiEndpoint } from './core';
 
@@ -28,7 +29,13 @@ function buildStoreMultipartFormData(payload: StoreCreateRequest, image: File): 
 
 export async function getStores(includeRevoked: boolean = false): Promise<Store[]> {
   const query = includeRevoked ? '?includeRevoked=true' : '';
-  const res = await fetchWithTimeout(getApiEndpoint(`/v1/stores${query}`));
+  const token = getAuthToken();
+  const res = await fetchWithTimeout(getApiEndpoint(`/v1/stores${query}`), {
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
   if (!res.ok) {
     throw new Error(`Erreur lors de la récupération des commerces (HTTP ${res.status})`);
   }
@@ -681,4 +688,98 @@ export async function updateProductStock(
   }
 
   return (await res.json()) as Product;
+}
+
+export async function getStoreOffers(
+  storeUid: string,
+  includeInactive = false
+): Promise<StoreOffer[]> {
+  const endpoint = getApiEndpoint(
+    `/v1/stores/${encodeURIComponent(storeUid)}/offers${includeInactive ? '?includeInactive=true' : ''}`
+  );
+  const token = getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`Impossible de charger les offres (HTTP ${res.status})`);
+  }
+  return (await res.json()) as StoreOffer[];
+}
+
+export async function createStoreOffer(
+  storeUid: string,
+  payload: StoreOfferRequest
+): Promise<StoreOffer> {
+  const endpoint = getApiEndpoint(`/v1/stores/${encodeURIComponent(storeUid)}/offers`);
+  const token = getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    let detail = `Erreur lors de la création de l'offre (HTTP ${res.status})`;
+    try {
+      const err = await res.json();
+      if (err.message) detail = err.message;
+      else if (err.detail) detail = err.detail;
+    } catch {}
+    throw new Error(detail);
+  }
+  return (await res.json()) as StoreOffer;
+}
+
+export async function updateStoreOffer(
+  storeUid: string,
+  offerUid: string,
+  payload: StoreOfferRequest
+): Promise<StoreOffer> {
+  const endpoint = getApiEndpoint(
+    `/v1/stores/${encodeURIComponent(storeUid)}/offers/${encodeURIComponent(offerUid)}`
+  );
+  const token = getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    let detail = `Erreur lors de la mise à jour de l'offre (HTTP ${res.status})`;
+    try {
+      const err = await res.json();
+      if (err.message) detail = err.message;
+      else if (err.detail) detail = err.detail;
+    } catch {}
+    throw new Error(detail);
+  }
+  return (await res.json()) as StoreOffer;
+}
+
+export async function deleteStoreOffer(storeUid: string, offerUid: string): Promise<void> {
+  const endpoint = getApiEndpoint(
+    `/v1/stores/${encodeURIComponent(storeUid)}/offers/${encodeURIComponent(offerUid)}`
+  );
+  const token = getAuthToken();
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'DELETE',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`Erreur lors de la suppression de l'offre (HTTP ${res.status})`);
+  }
 }
