@@ -2,7 +2,6 @@ import * as React from 'react';
 import { getNotificationPreferences, updateNotificationPreferences } from '@/lib/api';
 import type { EmailNotificationPreferences } from '@/types/user';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { AlertCircle, Bell, CheckCircle2, Loader2 } from 'lucide-react';
 
@@ -10,7 +9,6 @@ interface NotificationPreferenceDefinition {
   key: keyof EmailNotificationPreferences;
   title: string;
   description: string;
-  category: string;
 }
 
 /**
@@ -23,16 +21,17 @@ const EMAIL_NOTIFICATION_PREFERENCES: NotificationPreferenceDefinition[] = [
     title: 'Alertes de stock critique et rupture',
     description:
       "Recevoir un e-mail lorsqu'un produit passe sous son seuil d'alerte ou atteint 0 unité.",
-    category: 'Inventaire',
   },
 ];
 
 interface EmailNotificationPreferencesCardProps {
   initialStockAlertsEnabled?: boolean;
+  embedded?: boolean;
 }
 
 export function EmailNotificationPreferencesCard({
   initialStockAlertsEnabled = true,
+  embedded = false,
 }: EmailNotificationPreferencesCardProps) {
   const [preferences, setPreferences] = React.useState<EmailNotificationPreferences>({
     stockAlertsEnabled: initialStockAlertsEnabled,
@@ -91,6 +90,65 @@ export function EmailNotificationPreferencesCard({
     }
   };
 
+  const content = (
+    <div className={embedded ? 'space-y-2' : 'space-y-3'}>
+      {error && (
+        <div className="flex items-center gap-2 p-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive">
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className={embedded ? 'space-y-3' : 'divide-y divide-border/60'}>
+        {EMAIL_NOTIFICATION_PREFERENCES.map((item) => {
+          const isSaving = savingKey === item.key;
+          const isSaved = savedKey === item.key && !isSaving;
+
+          return (
+            <div
+              key={item.key}
+              className={
+                embedded
+                  ? 'flex items-center justify-between gap-2'
+                  : 'flex items-center justify-between gap-4 py-3 first:pt-1 last:pb-1'
+              }
+            >
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm font-medium text-foreground">{item.title}</span>
+                  {isSaving && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <Loader2 className="size-3 animate-spin" />
+                      Enregistrement...
+                    </span>
+                  )}
+                  {isSaved && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="size-3" />
+                      Enregistré
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">{item.description}</p>
+              </div>
+
+              <Switch
+                aria-label={item.title}
+                checked={preferences[item.key]}
+                disabled={isLoading || isSaving}
+                onCheckedChange={(checked) => handleToggle(item.key, checked)}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  if (embedded) {
+    return content;
+  }
+
   return (
     <Card className="border-border shadow-sm">
       <CardHeader className="pb-3 border-b">
@@ -103,59 +161,7 @@ export function EmailNotificationPreferencesCard({
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="pt-4 space-y-3">
-        {error && (
-          <div className="flex items-center gap-2 p-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div className="divide-y divide-border/60">
-          {EMAIL_NOTIFICATION_PREFERENCES.map((item) => {
-            const isSaving = savingKey === item.key;
-            const isSaved = savedKey === item.key && !isSaving;
-
-            return (
-              <div
-                key={item.key}
-                className="flex items-center justify-between gap-4 py-3 first:pt-1 last:pb-1"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium text-foreground">{item.title}</span>
-                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-normal">
-                      {item.category}
-                    </Badge>
-                    {isSaving && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <Loader2 className="size-3 animate-spin" />
-                        Enregistrement...
-                      </span>
-                    )}
-                    {isSaved && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="size-3" />
-                        Enregistré
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
-
-                <Switch
-                  aria-label={item.title}
-                  checked={preferences[item.key]}
-                  disabled={isLoading || isSaving}
-                  onCheckedChange={(checked) => handleToggle(item.key, checked)}
-                />
-              </div>
-            );
-          })}
-        </div>
-      </CardContent>
+      <CardContent className="pt-4">{content}</CardContent>
     </Card>
   );
 }

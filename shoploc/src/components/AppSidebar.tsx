@@ -49,6 +49,7 @@ import { useAuth } from '@/lib/auth';
 import { logoutUser } from '@/lib/api';
 import { ROUTES } from '@/config/routes';
 import { UserProfileEditDialog } from '@/components/UserProfileEditDialog';
+import { EmailNotificationPreferencesCard } from '@/components/EmailNotificationPreferencesCard';
 
 interface AppSidebarProps {
   currentPath?: string;
@@ -476,6 +477,10 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
                   }
                 />
               </div>
+
+              {isAuthenticated && role === 'MERCHANT' && isSettingsOpen && (
+                <EmailNotificationPreferencesCard embedded />
+              )}
             </div>
 
             <SidebarSeparator />
