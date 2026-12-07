@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   Dialog,
   DialogContent,
@@ -89,6 +90,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   const [debouncedQuery, setDebouncedQuery] = React.useState('');
   const [roleFilter, setRoleFilter] = React.useState<string>('ALL');
   const [securityFilter, setSecurityFilter] = React.useState<string>('ALL');
+  const [hideRevoked, setHideRevoked] = React.useState(false);
   const [page, setPage] = React.useState(0);
   const [pageSize] = React.useState(10);
   const [totalPages, setTotalPages] = React.useState(1);
@@ -126,13 +128,26 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     setError(null);
     try {
       const roleParam = roleFilter === 'ALL' ? undefined : (roleFilter as UserRole);
-      const lockedParam =
-        securityFilter === 'LOCKED' ? true : securityFilter === 'ACTIVE' ? false : undefined;
+      let lockedParam: boolean | undefined;
+      let revokedParam: boolean | undefined;
+
+      if (securityFilter === 'ACTIVE') {
+        lockedParam = false;
+        revokedParam = false;
+      } else if (securityFilter === 'LOCKED') {
+        lockedParam = true;
+        revokedParam = false;
+      } else if (securityFilter === 'REVOKED') {
+        revokedParam = true;
+      } else if (hideRevoked) {
+        revokedParam = false;
+      }
 
       const pageResponse = await getAdminUsers({
         query: debouncedQuery.trim() || undefined,
         role: roleParam,
         locked: lockedParam,
+        revoked: revokedParam,
         page,
         size: pageSize,
       });
@@ -147,7 +162,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [debouncedQuery, roleFilter, securityFilter, page, pageSize]);
+  }, [debouncedQuery, roleFilter, securityFilter, hideRevoked, page, pageSize]);
 
   React.useEffect(() => {
     fetchUsers();
@@ -161,10 +176,15 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     }
   }, [actionSuccessMessage]);
 
+  const hasActiveFilters = Boolean(
+    query || roleFilter !== 'ALL' || securityFilter !== 'ALL' || hideRevoked
+  );
+
   const handleClearFilters = () => {
     setQuery('');
     setRoleFilter('ALL');
     setSecurityFilter('ALL');
+    setHideRevoked(false);
     setPage(0);
   };
 
@@ -374,23 +394,45 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
 
           {/* Security Status Filter */}
           <div className="flex items-center gap-1.5 text-xs bg-muted/60 p-1 rounded-lg border">
-            <span className="text-muted-foreground ml-1">Accès :</span>
+            <span className="text-muted-foreground ml-1">Statut :</span>
             <select
               value={securityFilter}
               onChange={(e) => {
-                setSecurityFilter(e.target.value);
+                const nextStatus = e.target.value;
+                setSecurityFilter(nextStatus);
+                if (nextStatus === 'REVOKED') {
+                  setHideRevoked(false);
+                }
                 setPage(0);
               }}
               className="bg-transparent text-foreground border-none text-xs focus:outline-none pr-2 py-0.5 cursor-pointer font-medium"
-              aria-label="Filtrer par état de verrouillage"
+              aria-label="Filtrer par statut de compte"
             >
               <option value="ALL">Tous les statuts</option>
               <option value="ACTIVE">Actifs uniquement</option>
               <option value="LOCKED">Verrouillés uniquement</option>
+              <option value="REVOKED">Révoqués uniquement</option>
             </select>
           </div>
 
-          {(query || roleFilter !== 'ALL' || securityFilter !== 'ALL') && (
+          {/* Quick toggle to hide revoked accounts */}
+          <label className="inline-flex items-center gap-2 text-xs bg-muted/60 px-2.5 py-1.5 rounded-lg border cursor-pointer select-none">
+            <Switch
+              size="sm"
+              checked={hideRevoked}
+              onCheckedChange={(checked) => {
+                setHideRevoked(checked);
+                if (checked && securityFilter === 'REVOKED') {
+                  setSecurityFilter('ALL');
+                }
+                setPage(0);
+              }}
+              aria-label="Masquer les utilisateurs révoqués"
+            />
+            <span className="font-medium text-foreground">Masquer révoqués</span>
+          </label>
+
+          {hasActiveFilters && (
             <Button
               variant="ghost"
               size="sm"
@@ -453,7 +495,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                   <tr
                     key={user.id}
                     className={`hover:bg-muted/40 transition-colors ${
-                      user.isLocked ? 'bg-amber-500/5' : ''
+                      user.isRevoked ? 'bg-destructive/5' : user.isLocked ? 'bg-amber-500/5' : ''
                     }`}
                   >
                     {/* User Identity */}
@@ -638,12 +680,12 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
             </EmptyMedia>
             <EmptyTitle>Aucun utilisateur trouvé</EmptyTitle>
             <EmptyDescription>
-              {query || roleFilter !== 'ALL' || securityFilter !== 'ALL'
+              {hasActiveFilters
                 ? 'Aucun compte ne correspond aux filtres de recherche sélectionnés.'
                 : 'Aucun compte utilisateur enregistré dans le système.'}
             </EmptyDescription>
           </EmptyHeader>
-          {(query || roleFilter !== 'ALL' || securityFilter !== 'ALL') && (
+          {hasActiveFilters && (
             <div className="pt-4 flex justify-center">
               <Button
                 variant="secondary"

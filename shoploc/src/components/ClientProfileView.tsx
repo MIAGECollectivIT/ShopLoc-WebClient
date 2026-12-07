@@ -38,6 +38,7 @@ import {
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { HorizontalSlider } from '@/components/ui/horizontal-slider';
 import {
   User,
   Mail,
@@ -607,15 +608,20 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
             </React.Suspense>
           )}
 
-          {/* Navigation shortcuts */}
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          {/* Navigation shortcuts slider */}
+          <HorizontalSlider
+            as="nav"
+            ariaLabel="Options de redirection"
+            className="pt-2"
+            contentClassName="flex items-center gap-3 py-1"
+          >
             {!isClient && effectiveUser.role === 'MERCHANT' && (
               <a
                 href="/stores/my-stores"
                 className={buttonVariants({
                   variant: 'default',
                   size: 'default',
-                  className: 'flex-1 gap-2',
+                  className: 'shrink-0 min-w-fit flex-1 whitespace-nowrap gap-2',
                 })}
               >
                 <Store className="size-4" />
@@ -628,7 +634,7 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
               className={buttonVariants({
                 variant: 'outline',
                 size: 'default',
-                className: 'flex-1 gap-2',
+                className: 'shrink-0 min-w-fit flex-1 whitespace-nowrap gap-2',
               })}
             >
               <Store className="size-4 text-primary" />
@@ -640,7 +646,7 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
               className={buttonVariants({
                 variant: 'outline',
                 size: 'default',
-                className: 'flex-1 gap-2 cursor-pointer',
+                className: 'shrink-0 min-w-fit flex-1 whitespace-nowrap gap-2 cursor-pointer',
               })}
             >
               <ShoppingBag className="size-4 text-primary" />
@@ -652,13 +658,13 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
               className={buttonVariants({
                 variant: 'outline',
                 size: 'default',
-                className: 'flex-1 gap-2 cursor-pointer',
+                className: 'shrink-0 min-w-fit flex-1 whitespace-nowrap gap-2 cursor-pointer',
               })}
             >
               <Wallet className="size-4 text-primary" />
               <span>Mon portefeuille</span>
             </a>
-          </div>
+          </HorizontalSlider>
         </div>
 
         {/* Right column: QR Code & 7-character Client Code (displayed for clients and merchants) */}

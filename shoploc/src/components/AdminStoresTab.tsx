@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   Dialog,
   DialogContent,
@@ -85,6 +86,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
   const [query, setQuery] = React.useState('');
   const [debouncedQuery, setDebouncedQuery] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<string>('ALL');
+  const [hideRevoked, setHideRevoked] = React.useState(false);
   const [categoryFilter, setCategoryFilter] = React.useState<string>('ALL');
   const [ownerFilter, setOwnerFilter] = React.useState<string>('ALL');
   const [isLoading, setIsLoading] = React.useState(false);
@@ -150,7 +152,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
   // Reset pagination to page 1 on filter or search changes
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedQuery, statusFilter, categoryFilter, ownerFilter]);
+  }, [debouncedQuery, statusFilter, hideRevoked, categoryFilter, ownerFilter]);
 
   // Fetch all stores (including revoked ones)
   const fetchStores = React.useCallback(async () => {
@@ -215,6 +217,9 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
       if (statusFilter === 'REVOKED' && store.status !== 'REVOKED') {
         return false;
       }
+      if (hideRevoked && store.status === 'REVOKED') {
+        return false;
+      }
 
       // Category filter
       if (categoryFilter !== 'ALL' && store.category !== categoryFilter) {
@@ -228,7 +233,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
 
       return true;
     });
-  }, [stores, debouncedQuery, statusFilter, categoryFilter, ownerFilter]);
+  }, [stores, debouncedQuery, statusFilter, hideRevoked, categoryFilter, ownerFilter]);
 
   // Sliced paginated list
   const totalPages = Math.max(1, Math.ceil(filteredStores.length / pageSize));
@@ -246,9 +251,18 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
     }
   };
 
+  const hasActiveFilters = Boolean(
+    query ||
+    statusFilter !== 'ALL' ||
+    hideRevoked ||
+    categoryFilter !== 'ALL' ||
+    ownerFilter !== 'ALL'
+  );
+
   const handleClearFilters = () => {
     setQuery('');
     setStatusFilter('ALL');
+    setHideRevoked(false);
     setCategoryFilter('ALL');
     clearOwnerFilter();
   };
@@ -329,7 +343,13 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
             <span className="text-muted-foreground ml-1">Statut :</span>
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                const nextStatus = e.target.value;
+                setStatusFilter(nextStatus);
+                if (nextStatus === 'REVOKED') {
+                  setHideRevoked(false);
+                }
+              }}
               className="bg-transparent text-foreground border-none text-xs focus:outline-none pr-2 py-0.5 cursor-pointer font-medium"
               aria-label="Filtrer par statut"
             >
@@ -338,6 +358,22 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
               <option value="REVOKED">Révoqués uniquement</option>
             </select>
           </div>
+
+          {/* Quick toggle to hide revoked stores */}
+          <label className="inline-flex items-center gap-2 text-xs bg-muted/60 px-2.5 py-1.5 rounded-lg border cursor-pointer select-none">
+            <Switch
+              size="sm"
+              checked={hideRevoked}
+              onCheckedChange={(checked) => {
+                setHideRevoked(checked);
+                if (checked && statusFilter === 'REVOKED') {
+                  setStatusFilter('ALL');
+                }
+              }}
+              aria-label="Masquer les commerces révoqués"
+            />
+            <span className="font-medium text-foreground">Masquer révoqués</span>
+          </label>
 
           {/* Category Filter */}
           {availableCategories.length > 0 && (
@@ -376,10 +412,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
             </div>
           )}
 
-          {(query ||
-            statusFilter !== 'ALL' ||
-            categoryFilter !== 'ALL' ||
-            ownerFilter !== 'ALL') && (
+          {hasActiveFilters && (
             <Button
               variant="ghost"
               size="sm"
@@ -639,7 +672,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
             </EmptyMedia>
             <EmptyTitle>Aucun commerce trouvé</EmptyTitle>
             <EmptyDescription>
-              {query || statusFilter !== 'ALL' || categoryFilter !== 'ALL'
+              {hasActiveFilters
                 ? 'Aucun commerce partenaire ne correspond aux filtres sélectionnés.'
                 : 'Aucun commerce partenaire enregistré dans le système.'}
             </EmptyDescription>
@@ -661,10 +694,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
             </div>
           )}
 
-          {(query ||
-            statusFilter !== 'ALL' ||
-            categoryFilter !== 'ALL' ||
-            ownerFilter !== 'ALL') && (
+          {hasActiveFilters && (
             <div className="pt-4 flex justify-center">
               <Button
                 variant="secondary"

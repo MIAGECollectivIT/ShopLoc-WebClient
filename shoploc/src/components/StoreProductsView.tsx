@@ -50,6 +50,7 @@ const MerchantBenchmarkDashboard = React.lazy(() =>
 );
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { HorizontalSlider } from '@/components/ui/horizontal-slider';
 import { ROUTES } from '@/config/routes';
 import {
   ShieldCheck,
@@ -94,10 +95,20 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
   const [clientActiveTab, setClientActiveTab] = React.useState<'products' | 'gifts' | 'vfp-gifts'>(
     'products'
   );
+  const tabRefs = React.useRef<Partial<Record<MerchantViewMode, HTMLButtonElement | null>>>({});
 
   React.useEffect(() => {
     setCurrentStore(store);
   }, [store]);
+
+  React.useEffect(() => {
+    if (!mounted) return;
+    tabRefs.current[viewMode]?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'nearest',
+      block: 'nearest',
+    });
+  }, [viewMode, mounted]);
 
   React.useEffect(() => {
     setMounted(true);
@@ -311,16 +322,20 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
           </div>
         )}
 
-        {/* Modern Segmented Navigation Tabs */}
+        {/* Modern Segmented Navigation Tabs Slider */}
         <div className="px-3 sm:px-4 py-2 bg-background">
-          <nav
-            aria-label="Modes de gestion du commerce"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1"
+          <HorizontalSlider
+            as="nav"
+            ariaLabel="Modes de gestion du commerce"
+            contentClassName="flex items-center gap-1.5 py-1"
           >
             <button
+              ref={(el) => {
+                tabRefs.current.orders = el;
+              }}
               type="button"
               onClick={() => handleTabChange('orders')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 viewMode === 'orders'
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -342,9 +357,12 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
             </button>
 
             <button
+              ref={(el) => {
+                tabRefs.current.merchant = el;
+              }}
               type="button"
               onClick={() => handleTabChange('merchant')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 viewMode === 'merchant'
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -355,9 +373,12 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
             </button>
 
             <button
+              ref={(el) => {
+                tabRefs.current.offers = el;
+              }}
               type="button"
               onClick={() => handleTabChange('offers')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 viewMode === 'offers'
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -368,9 +389,12 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
             </button>
 
             <button
+              ref={(el) => {
+                tabRefs.current.gifts = el;
+              }}
               type="button"
               onClick={() => handleTabChange('gifts')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 viewMode === 'gifts'
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -381,9 +405,12 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
             </button>
 
             <button
+              ref={(el) => {
+                tabRefs.current.loyalty = el;
+              }}
               type="button"
               onClick={() => handleTabChange('loyalty')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 viewMode === 'loyalty'
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -394,9 +421,12 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
             </button>
 
             <button
+              ref={(el) => {
+                tabRefs.current.profile = el;
+              }}
               type="button"
               onClick={() => handleTabChange('profile')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 viewMode === 'profile'
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -407,9 +437,12 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
             </button>
 
             <button
+              ref={(el) => {
+                tabRefs.current.benchmark = el;
+              }}
               type="button"
               onClick={() => handleTabChange('benchmark')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 viewMode === 'benchmark'
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -420,9 +453,12 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
             </button>
 
             <button
+              ref={(el) => {
+                tabRefs.current.scan = el;
+              }}
               type="button"
               onClick={() => handleTabChange('scan')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 viewMode === 'scan'
                   ? 'bg-emerald-600 text-white font-semibold shadow-xs'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
@@ -431,7 +467,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
               <QrCode className="size-4 shrink-0" />
               <span>Scanner Caisse</span>
             </button>
-          </nav>
+          </HorizontalSlider>
         </div>
       </div>
 
