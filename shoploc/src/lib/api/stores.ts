@@ -29,7 +29,13 @@ function buildStoreMultipartFormData(payload: StoreCreateRequest, image: File): 
 
 export async function getStores(includeRevoked: boolean = false): Promise<Store[]> {
   const query = includeRevoked ? '?includeRevoked=true' : '';
-  const res = await fetchWithTimeout(getApiEndpoint(`/v1/stores${query}`));
+  const token = getAuthToken();
+  const res = await fetchWithTimeout(getApiEndpoint(`/v1/stores${query}`), {
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
   if (!res.ok) {
     throw new Error(`Erreur lors de la récupération des commerces (HTTP ${res.status})`);
   }
