@@ -96,6 +96,7 @@ export async function getAdminUsers(params?: {
   query?: string;
   role?: UserRole;
   locked?: boolean;
+  revoked?: boolean;
   eligibleForStore?: boolean;
   from?: string;
   to?: string;
@@ -112,6 +113,9 @@ export async function getAdminUsers(params?: {
   }
   if (params?.locked !== undefined) {
     searchParams.set('locked', String(params.locked));
+  }
+  if (params?.revoked !== undefined) {
+    searchParams.set('revoked', String(params.revoked));
   }
   if (params?.eligibleForStore !== undefined) {
     searchParams.set('eligibleForStore', String(params.eligibleForStore));
