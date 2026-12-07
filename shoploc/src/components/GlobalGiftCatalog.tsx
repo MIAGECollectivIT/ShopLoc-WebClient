@@ -13,12 +13,19 @@ import {
   EmptyContent,
 } from '@/components/ui/empty';
 import { useAuth } from '@/lib/auth';
-import { getStores, getPublicGifts } from '@/lib/api';
+import {
+  getStores,
+  getPublicGiftsPage,
+  getPublicGiftsSummary,
+  type GiftCatalogSummary,
+} from '@/lib/api';
 import { useCustomerLoyaltyStatus } from '@/hooks/useCustomerLoyaltyStatus';
+import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { ROUTES } from '@/config/routes';
 import type { Store } from '@/types/store';
 import type { LoyaltyGift } from '@/types/gift';
 import { InteractiveGiftCard, InteractiveGiftCardSkeleton } from './InteractiveGiftCard';
+import { CatalogPaginationBar } from './CatalogPaginationBar';
 import { VfpPrivilegesBanner } from './VfpPrivilegesBanner';
 import { VfpBenefitsDialog } from './VfpBenefitsDialog';
 import { VfpPermanentBenefitCards } from './VfpPermanentBenefitCards';
@@ -36,13 +43,26 @@ import {
 const SELECT_CLASS =
   'h-9 text-xs px-2.5 py-1 rounded-md border border-border bg-background text-foreground shadow-xs focus:ring-1 focus:ring-ring outline-none';
 
+function GiftSkeletonGrid({ count }: { count: number }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      {Array.from({ length: count }).map((_, i) => (
+        <InteractiveGiftCardSkeleton key={i} />
+      ))}
+    </div>
+  );
+}
+
 export function GlobalGiftCatalog() {
   const { user, token, isAuthenticated } = useAuth();
+  const listTopRef = React.useRef<HTMLDivElement | null>(null);
 
   const [stores, setStores] = React.useState<Store[]>([]);
-  const [gifts, setGifts] = React.useState<LoyaltyGift[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const [summary, setSummary] = React.useState<GiftCatalogSummary>({
+    standardCount: 0,
+    vfpCount: 0,
+    accessibleCount: 0,
+  });
 
   // User loyalty points & VFP state
   const { userPoints, availablePoints, isLoadingPoints, vfpStatus, isVfp, eligibleStoreUids } =
@@ -50,26 +70,36 @@ export function GlobalGiftCatalog() {
   const [isVfpDialogOpen, setIsVfpDialogOpen] = React.useState(false);
   const [activeCatalogTab, setActiveCatalogTab] = React.useState<'standard' | 'vfp'>('standard');
 
-  // Filters
+  // Filters (initialized synchronously from URL query params when running in browser)
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [selectedStoreId, setSelectedStoreId] = React.useState<string>('ALL');
-  const [selectedCategory, setSelectedCategory] = React.useState<string>('ALL');
+  const [debouncedSearch, setDebouncedSearch] = React.useState('');
+  const [selectedStoreId, setSelectedStoreId] = React.useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const storeParam = new URLSearchParams(window.location.search).get('storeUid');
+      if (storeParam) return storeParam;
+    }
+    return 'ALL';
+  });
+  const [selectedCategory, setSelectedCategory] = React.useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const categoryParam = new URLSearchParams(window.location.search).get('category');
+      if (categoryParam) return categoryParam;
+    }
+    return 'ALL';
+  });
   const [inStockOnly, setInStockOnly] = React.useState(false);
   const [affordableOnly, setAffordableOnly] = React.useState(false);
   const [sortBy, setSortBy] = React.useState<'default' | 'points-asc' | 'points-desc' | 'name'>(
     'default'
   );
 
-  // Read initial query params from URL if available
+  // Debounce search query by 300ms
   React.useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const storeParam = params.get('storeUid');
-      const categoryParam = params.get('category');
-      if (storeParam) setSelectedStoreId(storeParam);
-      if (categoryParam) setSelectedCategory(categoryParam);
-    }
-  }, []);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   // Fetch stores on mount for filter dropdowns
   React.useEffect(() => {
@@ -93,36 +123,107 @@ export function GlobalGiftCatalog() {
         // Fallback gracefully
       }
     }
-    loadStores();
+    void loadStores();
     return () => {
       isMounted = false;
     };
   }, []);
 
-  // Load public gifts whenever storeUid or category filter changes
-  const loadGifts = React.useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const fetchedGifts = await getPublicGifts({
+  // Load summary counts for tab badges & "Accessibles" filter button
+  React.useEffect(() => {
+    let isMounted = true;
+    getPublicGiftsSummary({
+      storeUid: selectedStoreId !== 'ALL' ? selectedStoreId : undefined,
+      category: selectedCategory !== 'ALL' ? selectedCategory : undefined,
+      query: debouncedSearch || undefined,
+      inStockOnly,
+      maxPoints: userPoints,
+    })
+      .then((data) => {
+        if (isMounted) {
+          setSummary(data);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: tab badges fall back cleanly
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedStoreId, selectedCategory, debouncedSearch, inStockOnly, userPoints]);
+
+  const effectiveMaxPoints = affordableOnly && userPoints !== null ? userPoints : undefined;
+
+  const filterKey = React.useMemo(
+    () =>
+      JSON.stringify({
+        tab: activeCatalogTab,
+        storeUid: selectedStoreId,
+        category: selectedCategory,
+        query: debouncedSearch,
+        inStockOnly,
+        maxPoints: effectiveMaxPoints ?? null,
+        sort: sortBy,
+      }),
+    [
+      activeCatalogTab,
+      selectedStoreId,
+      selectedCategory,
+      debouncedSearch,
+      inStockOnly,
+      effectiveMaxPoints,
+      sortBy,
+    ]
+  );
+
+  const fetchGiftsPage = React.useCallback(
+    (targetPage: number, targetSize: number) =>
+      getPublicGiftsPage({
+        page: targetPage,
+        size: targetSize,
         storeUid: selectedStoreId !== 'ALL' ? selectedStoreId : undefined,
         category: selectedCategory !== 'ALL' ? selectedCategory : undefined,
-      });
-      setGifts(fetchedGifts);
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Erreur lors du chargement du catalogue des cadeaux fidélité'
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [selectedStoreId, selectedCategory]);
+        vfpExclusive: activeCatalogTab === 'vfp',
+        query: debouncedSearch || undefined,
+        inStockOnly,
+        maxPoints: effectiveMaxPoints,
+        sort: sortBy,
+      }),
+    [
+      activeCatalogTab,
+      selectedStoreId,
+      selectedCategory,
+      debouncedSearch,
+      inStockOnly,
+      effectiveMaxPoints,
+      sortBy,
+    ]
+  );
 
-  React.useEffect(() => {
-    loadGifts();
-  }, [loadGifts]);
+  const {
+    items: gifts,
+    page,
+    rowsPerPage,
+    pageSize,
+    totalElements,
+    totalPages,
+    isLoading,
+    error,
+    setPage,
+    setRowsPerPage,
+    retry,
+  } = usePaginatedList<LoyaltyGift>({
+    fetchPage: fetchGiftsPage,
+    filterKey,
+  });
+
+  const handleBottomPageChange = React.useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [setPage]
+  );
 
   // Extract unique categories from stores (KISS)
   const categories = React.useMemo(() => {
@@ -135,12 +236,6 @@ export function GlobalGiftCatalog() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [stores]);
 
-  // Count gifts currently affordable with user points
-  const accessibleGiftsCount = React.useMemo(() => {
-    if (userPoints === null) return 0;
-    return gifts.filter((g) => g.pointsCost <= userPoints && g.stock > 0).length;
-  }, [gifts, userPoints]);
-
   const hasActiveFilters =
     selectedStoreId !== 'ALL' ||
     selectedCategory !== 'ALL' ||
@@ -149,52 +244,18 @@ export function GlobalGiftCatalog() {
     Boolean(searchQuery.trim()) ||
     sortBy !== 'default';
 
-  const standardGiftsCount = React.useMemo(
-    () => gifts.filter((g) => !g.vfpExclusive).length,
-    [gifts]
-  );
-
-  const vfpGiftsCount = React.useMemo(
-    () => gifts.filter((g) => Boolean(g.vfpExclusive)).length,
-    [gifts]
-  );
-
-  // Client-side filtering (tab exclusivity, search query, stock, affordability, and sorting)
-  const filteredGifts = React.useMemo(() => {
-    return gifts
-      .filter((gift) => {
-        if (activeCatalogTab === 'vfp' && !gift.vfpExclusive) return false;
-        if (activeCatalogTab === 'standard' && gift.vfpExclusive) return false;
-        if (inStockOnly && gift.stock <= 0) return false;
-        if (affordableOnly && userPoints !== null && gift.pointsCost > userPoints) return false;
-
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim();
-          const matchName = gift.name.toLowerCase().includes(q);
-          const matchDesc = gift.description?.toLowerCase().includes(q) ?? false;
-          const matchStore = gift.storeName?.toLowerCase().includes(q) ?? false;
-          const matchCategory = gift.category?.toLowerCase().includes(q) ?? false;
-          if (!matchName && !matchDesc && !matchStore && !matchCategory) return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'points-asc') return a.pointsCost - b.pointsCost;
-        if (sortBy === 'points-desc') return b.pointsCost - a.pointsCost;
-        if (sortBy === 'name') return a.name.localeCompare(b.name);
-        return 0;
-      });
-  }, [gifts, activeCatalogTab, inStockOnly, affordableOnly, userPoints, searchQuery, sortBy]);
-
   const handleResetFilters = () => {
     setSearchQuery('');
+    setDebouncedSearch('');
     setSelectedStoreId('ALL');
     setSelectedCategory('ALL');
     setInStockOnly(false);
     setAffordableOnly(false);
     setSortBy('default');
   };
+
+  const giftItemLabel = activeCatalogTab === 'vfp' ? 'cadeaux VFP' : 'cadeaux';
+  const showPaginationBars = !error && (totalElements > 0 || isLoading);
 
   return (
     <div className="space-y-6">
@@ -271,7 +332,7 @@ export function GlobalGiftCatalog() {
           <Gift className="size-3.5 text-primary" />
           <span>Cadeaux Fidélité</span>
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-mono">
-            {standardGiftsCount}
+            {summary.standardCount}
           </Badge>
         </button>
 
@@ -292,19 +353,35 @@ export function GlobalGiftCatalog() {
             variant="outline"
             className="text-[10px] px-1.5 py-0 h-4 font-mono border-amber-500/40 text-amber-700 dark:text-amber-300"
           >
-            {vfpGiftsCount}
+            {summary.vfpCount}
           </Badge>
         </button>
       </div>
 
-      {/* VFP Contextual Banner (How to become VFP / Active VFP status) */}
+      {/* VFP Contextual Banner & Permanent Daily Benefits (dedicated row above paginated VFP gift grid) */}
       {activeCatalogTab === 'vfp' && (
-        <VfpPrivilegesBanner
-          isVfp={isVfp}
-          isAuthenticated={isAuthenticated}
-          currentTransactionCount={vfpStatus?.currentTransactionCount}
-          onOpenVfpDialog={() => setIsVfpDialogOpen(true)}
-        />
+        <div className="space-y-5">
+          <VfpPrivilegesBanner
+            isVfp={isVfp}
+            isAuthenticated={isAuthenticated}
+            currentTransactionCount={vfpStatus?.currentTransactionCount}
+            onOpenVfpDialog={() => setIsVfpDialogOpen(true)}
+          />
+
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
+              <Crown className="size-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Vos avantages quotidiens permanents</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <VfpPermanentBenefitCards
+                isAuthenticated={isAuthenticated}
+                isVfp={isVfp}
+                licensePlates={user?.licensePlates || []}
+              />
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Filter and search toolbar matching GlobalProductCatalog style */}
@@ -379,7 +456,7 @@ export function GlobalGiftCatalog() {
               <Sparkles
                 className={`size-3.5 ${affordableOnly ? 'text-background' : 'text-amber-500'}`}
               />
-              <span>Accessibles ({accessibleGiftsCount})</span>
+              <span>Accessibles ({summary.accessibleCount})</span>
             </Button>
           )}
 
@@ -412,84 +489,110 @@ export function GlobalGiftCatalog() {
         </div>
       </div>
 
-      {/* Gifts Grid with co-located InteractiveGiftCardSkeleton */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <InteractiveGiftCardSkeleton key={i} />
-          ))}
-        </div>
-      ) : error ? (
-        <Card className="p-8 text-center border-destructive/20 space-y-3">
-          <AlertCircle className="size-8 text-destructive mx-auto" />
-          <p className="text-sm font-medium text-destructive">{error}</p>
-          <Button variant="outline" size="sm" onClick={loadGifts}>
-            Réessayer
-          </Button>
-        </Card>
-      ) : activeCatalogTab === 'standard' && gifts.length === 0 ? (
-        <Empty className="bg-card">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Gift className="size-6 text-amber-500" />
-            </EmptyMedia>
-            <EmptyTitle>Catalogue en cours d'alimentation</EmptyTitle>
-            <EmptyDescription>
-              Les commerçants partenaires n'ont pas encore publié de lots physiques dans cette
-              sélection.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <a
-              href={ROUTES.stores.path}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-            >
-              <StoreIcon className="size-3.5" /> Découvrir les boutiques partenaires
-            </a>
-          </EmptyContent>
-        </Empty>
-      ) : activeCatalogTab === 'standard' && filteredGifts.length === 0 ? (
-        <Empty className="bg-card">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Search className="size-6 text-muted-foreground" />
-            </EmptyMedia>
-            <EmptyTitle>Aucun cadeau ne correspond</EmptyTitle>
-            <EmptyDescription>
-              {affordableOnly
-                ? "Vous n'avez pas encore assez de points pour ces cadeaux avec les filtres sélectionnés."
-                : 'Ajustez vos filtres de recherche ou sélectionnez un autre commerce ou une autre catégorie.'}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" size="sm" onClick={handleResetFilters}>
-              Réinitialiser les filtres
+      <div ref={listTopRef} className="space-y-6 scroll-mt-4">
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            rowsPerPage={rowsPerPage}
+            isLoading={isLoading}
+            itemLabel={giftItemLabel}
+            onPageChange={setPage}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+
+        {/* Gifts Grid */}
+        {isLoading ? (
+          <GiftSkeletonGrid count={pageSize} />
+        ) : error ? (
+          <Card className="p-8 text-center border-destructive/20 space-y-3">
+            <AlertCircle className="size-8 text-destructive mx-auto" />
+            <p className="text-sm font-medium text-destructive">{error}</p>
+            <Button variant="outline" size="sm" onClick={retry}>
+              Réessayer
             </Button>
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {activeCatalogTab === 'vfp' && (
-            <VfpPermanentBenefitCards
-              isAuthenticated={isAuthenticated}
-              isVfp={isVfp}
-              licensePlates={user?.licensePlates || []}
-            />
-          )}
-          {filteredGifts.map((gift) => (
-            <InteractiveGiftCard
-              key={gift.uid}
-              gift={gift}
-              userPoints={availablePoints}
-              isAuthenticated={isAuthenticated}
-              isLoadingUserPoints={isLoadingPoints}
-              isVfp={isVfp}
-              hasPriorPurchase={eligibleStoreUids.includes(gift.storeUid)}
-              redirectToStore
-            />
-          ))}
-        </div>
-      )}
+          </Card>
+        ) : gifts.length === 0 && !hasActiveFilters ? (
+          <Empty className="bg-card">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                {activeCatalogTab === 'vfp' ? (
+                  <Crown className="size-6 text-amber-500" />
+                ) : (
+                  <Gift className="size-6 text-amber-500" />
+                )}
+              </EmptyMedia>
+              <EmptyTitle>
+                {activeCatalogTab === 'vfp'
+                  ? 'Aucun cadeau exclusif VFP disponible'
+                  : "Catalogue en cours d'alimentation"}
+              </EmptyTitle>
+              <EmptyDescription>
+                {activeCatalogTab === 'vfp'
+                  ? 'Les commerçants partenaires publieront prochainement des lots exclusifs VFP. En attendant, profitez de vos avantages quotidiens ci-dessus.'
+                  : "Les commerçants partenaires n'ont pas encore publié de lots physiques dans cette sélection."}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <a
+                href={ROUTES.stores.path}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+              >
+                <StoreIcon className="size-3.5" /> Découvrir les boutiques partenaires
+              </a>
+            </EmptyContent>
+          </Empty>
+        ) : gifts.length === 0 ? (
+          <Empty className="bg-card">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Search className="size-6 text-muted-foreground" />
+              </EmptyMedia>
+              <EmptyTitle>Aucun cadeau ne correspond</EmptyTitle>
+              <EmptyDescription>
+                {affordableOnly
+                  ? "Vous n'avez pas encore assez de points pour ces cadeaux avec les filtres sélectionnés."
+                  : 'Ajustez vos filtres de recherche ou sélectionnez un autre commerce ou une autre catégorie.'}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" size="sm" onClick={handleResetFilters}>
+                Réinitialiser les filtres
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {gifts.map((gift) => (
+              <InteractiveGiftCard
+                key={gift.uid}
+                gift={gift}
+                userPoints={availablePoints}
+                isAuthenticated={isAuthenticated}
+                isLoadingUserPoints={isLoadingPoints}
+                isVfp={isVfp}
+                hasPriorPurchase={eligibleStoreUids.includes(gift.storeUid)}
+                redirectToStore
+              />
+            ))}
+          </div>
+        )}
+
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            rowsPerPage={rowsPerPage}
+            isLoading={isLoading}
+            itemLabel={giftItemLabel}
+            onPageChange={handleBottomPageChange}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+      </div>
 
       <VfpBenefitsDialog
         isOpen={isVfpDialogOpen}
