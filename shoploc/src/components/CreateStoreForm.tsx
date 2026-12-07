@@ -458,6 +458,7 @@ export function StoreForm({
     reset,
     watch,
     setValue,
+    trigger,
     formState: { errors, isSubmitting, isValid },
   } = useForm<CreateStoreFormData>({
     resolver: zodResolver(isEditing ? editStoreZodSchema : createStoreZodSchema),
@@ -477,10 +478,11 @@ export function StoreForm({
   React.useEffect(() => {
     if (initialStore) {
       reset(buildStoreFormDefaults(initialStore));
+      void trigger();
     } else if (isMerchant && currentUser?.id) {
       setValue('ownerUid', currentUser.id, { shouldValidate: true, shouldDirty: true });
     }
-  }, [initialStore, isMerchant, currentUser?.id, reset, setValue]);
+  }, [initialStore, isMerchant, currentUser?.id, reset, setValue, trigger]);
 
   const onSubmit = async (values: CreateStoreFormData) => {
     setErrorMessage(null);
@@ -561,7 +563,10 @@ export function StoreForm({
             <StoreOwnerSelector
               id="ownerUid"
               value={field.value}
-              onValueChange={(val) => field.onChange(val)}
+              onValueChange={(val) => {
+                field.onChange(val);
+                void trigger();
+              }}
               disabled={isSubmitting || (isMerchant && !isEditing)}
             />
           )}
