@@ -35,6 +35,7 @@ import {
   Lock,
   Coins,
   Gift,
+  Tag,
 } from 'lucide-react';
 
 interface StoreInfoMap {
@@ -437,9 +438,30 @@ export function CartPageView() {
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold text-primary font-mono whitespace-nowrap">
-                      {group.subtotal.toFixed(2)} €
-                    </span>
+                    {(() => {
+                      const storeOffers =
+                        offerPreview?.appliedOffers.filter((o) => o.storeUid === group.storeUid) ??
+                        [];
+                      const storeDiscount = storeOffers.reduce(
+                        (sum, o) => sum + (o.discountAmount || 0),
+                        0
+                      );
+                      const storeFinal = Math.max(0, group.subtotal - storeDiscount);
+                      return storeDiscount > 0 ? (
+                        <div className="text-right">
+                          <span className="text-[11px] line-through text-muted-foreground font-mono block">
+                            {group.subtotal.toFixed(2)} €
+                          </span>
+                          <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap">
+                            {storeFinal.toFixed(2)} €
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-sm font-bold text-primary font-mono whitespace-nowrap">
+                          {group.subtotal.toFixed(2)} €
+                        </span>
+                      );
+                    })()}
                     <Button
                       type="button"
                       variant="ghost"
@@ -465,6 +487,20 @@ export function CartPageView() {
                     const isIssue = stockIssues.some(
                       (si) => si.productUid === item.productUid && si.storeUid === item.storeUid
                     );
+                    const storeOffers =
+                      offerPreview?.appliedOffers.filter((o) => o.storeUid === group.storeUid) ??
+                      [];
+                    const itemDiscounts = isGift
+                      ? []
+                      : storeOffers.filter(
+                          (o) => o.targetProductUid === item.productUid && o.discountAmount > 0
+                        );
+                    const itemDiscountTotal = itemDiscounts.reduce(
+                      (sum, o) => sum + o.discountAmount,
+                      0
+                    );
+                    const lineRawTotal = item.price * item.quantity;
+                    const lineFinalTotal = Math.max(0, lineRawTotal - itemDiscountTotal);
 
                     return (
                       <div
@@ -521,6 +557,21 @@ export function CartPageView() {
                                 Stock disponible : {item.maxStock}
                               </p>
                             )}
+                            {itemDiscounts.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {itemDiscounts.map((offer) => (
+                                  <Badge
+                                    key={offer.offerUid}
+                                    className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1 text-[10px] px-2 py-0.5 font-semibold"
+                                  >
+                                    <Tag className="size-2.5" />
+                                    <span>
+                                      {offer.title} (-{offer.discountAmount.toFixed(2)} €)
+                                    </span>
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -573,9 +624,20 @@ export function CartPageView() {
 
                           {/* Line Subtotal */}
                           <div className="w-24 text-right">
-                            <span className="font-bold text-sm text-foreground font-mono block">
-                              {(item.price * item.quantity).toFixed(2)} €
-                            </span>
+                            {itemDiscountTotal > 0 ? (
+                              <>
+                                <span className="text-[11px] line-through text-muted-foreground font-mono block">
+                                  {lineRawTotal.toFixed(2)} €
+                                </span>
+                                <span className="font-bold text-sm text-emerald-600 dark:text-emerald-400 font-mono block">
+                                  {lineFinalTotal.toFixed(2)} €
+                                </span>
+                              </>
+                            ) : (
+                              <span className="font-bold text-sm text-foreground font-mono block">
+                                {lineRawTotal.toFixed(2)} €
+                              </span>
+                            )}
                             {isGift && typeof item.pointsCost === 'number' && (
                               <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 font-mono">
                                 {item.pointsCost * item.quantity} pts
@@ -649,6 +711,7 @@ export function CartPageView() {
                     >
                       <span className="truncate pr-2">
                         {offer.title}
+                        {offer.targetProductName ? ` (sur ${offer.targetProductName})` : ''}
                         {offer.freeProductName ? ` (${offer.freeProductName} offert)` : ''}
                       </span>
                       <span className="font-mono font-semibold shrink-0">

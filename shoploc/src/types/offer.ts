@@ -47,6 +47,8 @@ export interface AppliedOfferDto {
   discountAmount: number;
   freeProductUid?: string | null;
   freeProductName?: string | null;
+  targetProductUid?: string | null;
+  targetProductName?: string | null;
 }
 
 export interface FreeProductGrant {
