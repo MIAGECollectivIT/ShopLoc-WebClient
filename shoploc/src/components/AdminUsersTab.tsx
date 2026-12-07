@@ -460,7 +460,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <a
-                          href={`${ROUTES.profile.path}?userId=${user.id}`}
+                          href={ROUTES.profileDetail(user.id)}
                           className="size-9 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-xs border border-primary/20 shrink-0 hover:bg-primary/20 transition-colors cursor-pointer"
                           title={`Consulter le profil de ${user.firstName} ${user.lastName}`}
                         >
@@ -468,7 +468,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                         </a>
                         <div className="min-w-0">
                           <a
-                            href={`${ROUTES.profile.path}?userId=${user.id}`}
+                            href={ROUTES.profileDetail(user.id)}
                             className="font-semibold text-foreground hover:text-primary hover:underline transition-colors flex items-center gap-1.5 truncate max-w-[220px] group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-sm cursor-pointer"
                             title={`Consulter le profil de ${user.firstName} ${user.lastName}`}
                           >
