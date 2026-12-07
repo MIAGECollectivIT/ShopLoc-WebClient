@@ -18,6 +18,7 @@ export interface InteractiveGiftCardProps {
   isLoadingUserPoints?: boolean;
   isVfp?: boolean;
   hasPriorPurchase?: boolean;
+  redirectToStore?: boolean;
 }
 
 export function InteractiveGiftCard({
@@ -27,13 +28,17 @@ export function InteractiveGiftCard({
   isLoadingUserPoints: _isLoadingUserPoints = false,
   isVfp = false,
   hasPriorPurchase = true,
+  redirectToStore = false,
 }: InteractiveGiftCardProps) {
-  const { addItem, totalPointsCost } = useCart();
+  const { items, addItem, totalPointsCost } = useCart();
   const [justAdded, setJustAdded] = React.useState(false);
 
   const stockStatus = getGiftStockStatus(gift.stock);
   const isOutOfStock = stockStatus === 'OUT_OF_STOCK';
   const isVfpLocked = Boolean(gift.vfpExclusive) && !isVfp;
+  const hasNormalProductFromStore = items.some(
+    (i) => i.storeUid === gift.storeUid && i.itemType !== 'GIFT'
+  );
 
   const hasUserPoints = isAuthenticated && userPoints !== null;
   const availableAfterCart = hasUserPoints ? Math.max(0, (userPoints ?? 0) - totalPointsCost) : 0;
@@ -96,7 +101,28 @@ export function InteractiveGiftCard({
       }
       description={gift.description}
       footer={
-        isVfpLocked ? (
+        isOutOfStock ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled
+            className="w-full h-8 text-xs opacity-60 cursor-not-allowed"
+          >
+            Victime de son succès (Rupture)
+          </Button>
+        ) : redirectToStore ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full h-8 text-xs gap-1.5 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
+            onClick={() => {
+              window.location.href = ROUTES.storeDetail(gift.storeUid);
+            }}
+          >
+            <StoreIcon className="size-3.5 shrink-0" />
+            <span>Voir le magasin</span>
+          </Button>
+        ) : isVfpLocked ? (
           <Button
             type="button"
             variant="outline"
@@ -105,15 +131,6 @@ export function InteractiveGiftCard({
           >
             <Lock className="size-3.5 shrink-0" />
             <span>Réservé VFP</span>
-          </Button>
-        ) : isOutOfStock ? (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled
-            className="w-full h-8 text-xs opacity-60 cursor-not-allowed"
-          >
-            Victime de son succès (Rupture)
           </Button>
         ) : !isAuthenticated ? (
           <Button
@@ -137,6 +154,17 @@ export function InteractiveGiftCard({
           >
             <Lock className="size-3.5 shrink-0" />
             <span>Achat antérieur requis</span>
+          </Button>
+        ) : !hasNormalProductFromStore ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled
+            className="w-full h-8 text-xs gap-1.5 opacity-80 cursor-not-allowed"
+            title="Ajoutez au moins un article normal de ce magasin dans votre panier pour commander ce cadeau"
+          >
+            <Lock className="size-3.5 shrink-0" />
+            <span>Achat Click &amp; Collect requis</span>
           </Button>
         ) : isAffordable ? (
           <Button
