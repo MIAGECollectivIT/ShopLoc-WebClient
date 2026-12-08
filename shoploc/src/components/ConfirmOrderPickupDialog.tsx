@@ -36,7 +36,7 @@ export function ConfirmOrderPickupDialog({
   store,
   onConfirmed,
 }: ConfirmOrderPickupDialogProps) {
-  const [mode, setMode] = React.useState<'manual' | 'qr'>('manual');
+  const [mode, setMode] = React.useState<'manual' | 'qr'>('qr');
   const [pickupCode, setPickupCode] = React.useState('');
   const [fieldError, setFieldError] = React.useState<string | null>(null);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
@@ -44,7 +44,7 @@ export function ConfirmOrderPickupDialog({
 
   React.useEffect(() => {
     if (open) {
-      setMode('manual');
+      setMode('qr');
       setPickupCode('');
       setFieldError(null);
       setSubmitError(null);
@@ -119,17 +119,6 @@ export function ConfirmOrderPickupDialog({
         <div className="flex items-center gap-2 border-b border-border pb-3">
           <Button
             type="button"
-            variant={mode === 'manual' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setMode('manual')}
-            disabled={isSubmitting}
-            className="flex-1 gap-1.5 cursor-pointer"
-          >
-            <Keyboard className="size-4" />
-            <span>Saisie manuelle</span>
-          </Button>
-          <Button
-            type="button"
             variant={mode === 'qr' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setMode('qr')}
@@ -138,6 +127,17 @@ export function ConfirmOrderPickupDialog({
           >
             <QrCode className="size-4" />
             <span>Scanner QR code</span>
+          </Button>
+          <Button
+            type="button"
+            variant={mode === 'manual' ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setMode('manual')}
+            disabled={isSubmitting}
+            className="flex-1 gap-1.5 cursor-pointer"
+          >
+            <Keyboard className="size-4" />
+            <span>Saisie manuelle</span>
           </Button>
         </div>
 

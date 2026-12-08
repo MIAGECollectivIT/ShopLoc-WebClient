@@ -8,6 +8,7 @@ import { cn } from 'cn';
 export interface ClientCameraScannerProps {
   onScanSuccess: (decodedCode: string) => void;
   isProcessing?: boolean;
+  autoStart?: boolean;
   className?: string;
 }
 
@@ -19,11 +20,13 @@ export interface ClientCameraScannerProps {
 export function ClientCameraScanner({
   onScanSuccess,
   isProcessing = false,
+  autoStart = true,
   className,
 }: ClientCameraScannerProps) {
   const readerElementId = 'html5qr-reader-viewport';
 
   const html5QrCodeRef = React.useRef<Html5Qrcode | null>(null);
+  const hasAutoStartedRef = React.useRef(false);
   const [isScanning, setIsScanning] = React.useState(false);
   const [cameraError, setCameraError] = React.useState<string | null>(null);
   const [facingMode, setFacingMode] = React.useState<'environment' | 'user'>('environment');
@@ -121,6 +124,18 @@ export function ClientCameraScanner({
       await startCameraStream(nextMode);
     }
   };
+
+  // Auto-start camera on mount when enabled
+  React.useEffect(() => {
+    if (!autoStart || hasAutoStartedRef.current) return;
+    hasAutoStartedRef.current = true;
+    const timer = window.setTimeout(() => {
+      void startCameraStream('environment');
+    }, 100);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [autoStart, startCameraStream]);
 
   // Cleanup on component unmount
   React.useEffect(() => {
