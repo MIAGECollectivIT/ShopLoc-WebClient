@@ -1,9 +1,10 @@
 import * as React from 'react';
 import type { MerchantStoreOrderResponse, StorePickupStatus } from '@/types/order';
 import type { Store } from '@/types/store';
-import { getMerchantStoreOrders, markMerchantOrderPickedUp } from '@/lib/api';
+import { getMerchantStoreOrders } from '@/lib/api';
 import { MerchantOrderCard, MerchantOrderCardSkeleton } from '@/components/MerchantOrderCard';
 import { ValidateOrderPickupDialog } from '@/components/ValidateOrderPickupDialog';
+import { ConfirmOrderPickupDialog } from '@/components/ConfirmOrderPickupDialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -47,7 +48,9 @@ export function MerchantOrdersDashboard({
   const [dialogOrder, setDialogOrder] = React.useState<MerchantStoreOrderResponse | null>(null);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
 
-  const [confirmingRef, setConfirmingRef] = React.useState<string | null>(null);
+  const [confirmDialogOrder, setConfirmDialogOrder] =
+    React.useState<MerchantStoreOrderResponse | null>(null);
+  const [isConfirmDialogOpen, setIsConfirmDialogOpen] = React.useState(false);
   const [toastBanner, setToastBanner] = React.useState<string | null>(null);
 
   const isRevoked = store.status === 'REVOKED';
@@ -150,28 +153,19 @@ export function MerchantOrdersDashboard({
     [onPendingCountChange, showSuccessToast]
   );
 
-  const handleConfirmPickup = React.useCallback(
-    async (order: MerchantStoreOrderResponse) => {
-      if (confirmingRef) return;
-      try {
-        setConfirmingRef(order.orderReference);
-        setError(null);
-        const updated = await markMerchantOrderPickedUp(store.uid, order.orderReference);
-        setOrders((prev) =>
-          prev.map((item) => (item.orderReference === updated.orderReference ? updated : item))
-        );
-        showSuccessToast(
-          `Retrait en boutique confirmé pour la commande ${updated.orderReference}.`
-        );
-      } catch (err: unknown) {
-        setError(
-          err instanceof Error ? err.message : 'Impossible de confirmer le retrait de la commande.'
-        );
-      } finally {
-        setConfirmingRef(null);
-      }
+  const handleConfirmPickup = React.useCallback((order: MerchantStoreOrderResponse) => {
+    setConfirmDialogOrder(order);
+    setIsConfirmDialogOpen(true);
+  }, []);
+
+  const handleOrderPickedUp = React.useCallback(
+    (updated: MerchantStoreOrderResponse) => {
+      setOrders((prev) =>
+        prev.map((item) => (item.orderReference === updated.orderReference ? updated : item))
+      );
+      showSuccessToast(`Retrait en boutique confirmé pour la commande ${updated.orderReference}.`);
     },
-    [confirmingRef, store.uid, showSuccessToast]
+    [showSuccessToast]
   );
 
   const handleResetFilters = React.useCallback(() => {
@@ -393,7 +387,9 @@ export function MerchantOrdersDashboard({
               key={`${order.orderReference}-${order.storeUid}`}
               order={order}
               isRevoked={isRevoked}
-              isConfirmingPickup={confirmingRef === order.orderReference}
+              isConfirmingPickup={
+                isConfirmDialogOpen && confirmDialogOrder?.orderReference === order.orderReference
+              }
               onOpenValidateDialog={handleOpenValidateDialog}
               onConfirmPickup={handleConfirmPickup}
             />
@@ -407,6 +403,14 @@ export function MerchantOrdersDashboard({
         order={dialogOrder}
         store={store}
         onValidated={handleOrderValidated}
+      />
+
+      <ConfirmOrderPickupDialog
+        open={isConfirmDialogOpen}
+        onOpenChange={setIsConfirmDialogOpen}
+        order={confirmDialogOrder}
+        store={store}
+        onConfirmed={handleOrderPickedUp}
       />
     </section>
   );

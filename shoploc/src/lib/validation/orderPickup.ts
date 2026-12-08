@@ -43,3 +43,13 @@ export function toIsoPickupDeadline(values: OrderPickupFormValues): string {
   const parsed = new Date(`${values.date}T${values.time}:00`);
   return parsed.toISOString();
 }
+
+export const confirmPickupCodeSchema = z.object({
+  pickupCode: z
+    .string()
+    .trim()
+    .min(1, 'Le code de retrait est obligatoire')
+    .transform((val) => val.toUpperCase()),
+});
+
+export type ConfirmPickupCodeFormValues = z.infer<typeof confirmPickupCodeSchema>;

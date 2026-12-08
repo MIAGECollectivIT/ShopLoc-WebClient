@@ -44,6 +44,7 @@ export interface OrderStoreSummaryResponse {
   items: OrderItemResponse[];
   pickupStatus?: StorePickupStatus | null;
   pickupDeadline?: string | null;
+  pickupCode?: string | null;
   validatedAt?: string | null;
   pickedUpAt?: string | null;
 }

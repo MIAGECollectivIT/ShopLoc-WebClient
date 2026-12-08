@@ -32,6 +32,7 @@ import {
   StorePickupStatusBadge,
   evaluatePickupDeadline,
 } from '@/components/StorePickupStatusBadge';
+import { PickupCodeQrDisplay } from '@/components/PickupCodeQrDisplay';
 
 export function CustomerOrdersSection() {
   const { token, isAuthenticated } = useAuth();
@@ -452,6 +453,14 @@ export function CustomerOrdersSection() {
                                 orderStatus={order.status}
                                 compact={true}
                               />
+
+                              {summary.pickupStatus === 'READY_FOR_PICKUP' &&
+                                summary.pickupCode && (
+                                  <PickupCodeQrDisplay
+                                    pickupCode={summary.pickupCode}
+                                    storeName={summary.storeName}
+                                  />
+                                )}
                             </div>
                           );
                         })}

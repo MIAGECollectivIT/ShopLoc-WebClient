@@ -728,6 +728,7 @@ export async function validateMerchantOrderReady(
 export async function markMerchantOrderPickedUp(
   storeUid: string,
   orderReference: string,
+  pickupCode: string,
   token?: string
 ): Promise<MerchantStoreOrderResponse> {
   const endpoint = getApiEndpoint(
@@ -735,7 +736,8 @@ export async function markMerchantOrderPickedUp(
   );
   const res = await fetchWithTimeout(endpoint, {
     method: 'PATCH',
-    headers: buildSalesAuthHeaders(token),
+    headers: buildSalesAuthHeaders(token, true),
+    body: JSON.stringify({ pickupCode }),
   });
 
   if (!res.ok) {
