@@ -71,3 +71,57 @@ export interface StoreBenchmarkResponse {
   timeSeries: BenchmarkTimeSeriesPoint[];
   lastSyncedAt: string | null;
 }
+
+export type ProfitabilityPeriod = 'month' | 'quarter' | '180d' | 'year';
+
+export interface ProfitabilityRevenueSummary {
+  totalRevenueEur: number;
+  clickAndCollectRevenueEur: number;
+  physicalRevenueEur: number;
+  totalTransactions: number;
+  clickAndCollectTransactions: number;
+  physicalTransactions: number;
+}
+
+export interface ProfitabilityPointsSummary {
+  pointsEarned: number;
+  pointsRedeemed: number;
+  netPointsBalance: number;
+  earnTransactions: number;
+  redeemTransactions: number;
+}
+
+export interface ProfitabilityTopGiftItem {
+  giftUid: string;
+  giftName: string;
+  quantityRedeemed: number;
+  pointsCostTotal: number;
+  unitMarketValueEur: number;
+  totalMarketValueEur: number;
+}
+
+export interface ProfitabilityGiftSummary {
+  totalGiftsRedeemed: number;
+  totalMarketValueEur: number;
+  topGifts: ProfitabilityTopGiftItem[];
+}
+
+export interface ProfitabilityDailyPoint {
+  date: string;
+  clickAndCollectRevenueEur: number;
+  physicalRevenueEur: number;
+  totalRevenueEur: number;
+  pointsEarned: number;
+  pointsRedeemed: number;
+}
+
+export interface StoreProfitabilityResponse {
+  storeUid: string;
+  period: ProfitabilityPeriod | string;
+  fromDate: string;
+  toDate: string;
+  revenue: ProfitabilityRevenueSummary;
+  points: ProfitabilityPointsSummary;
+  gifts: ProfitabilityGiftSummary;
+  timeSeries: ProfitabilityDailyPoint[];
+}

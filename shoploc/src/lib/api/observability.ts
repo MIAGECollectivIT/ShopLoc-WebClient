@@ -1,4 +1,9 @@
-import type { BenchmarkPeriod, StoreBenchmarkResponse } from '@/types/observability';
+import type {
+  BenchmarkPeriod,
+  ProfitabilityPeriod,
+  StoreBenchmarkResponse,
+  StoreProfitabilityResponse,
+} from '@/types/observability';
 import { fetchWithTimeout, getApiEndpoint } from './core';
 
 /**
@@ -39,4 +44,40 @@ export async function getStoreBenchmark(
   }
 
   return (await response.json()) as StoreBenchmarkResponse;
+}
+
+/**
+ * Fetches the private merchant profitability dashboard for a given store (SLE-62 / SLE-332).
+ * Accessible exclusively to the store's MERCHANT owner or an ADMIN.
+ */
+export async function getStoreProfitability(
+  storeUid: string,
+  period: ProfitabilityPeriod = 'month'
+): Promise<StoreProfitabilityResponse> {
+  const params = new URLSearchParams({ period });
+  const endpoint = getApiEndpoint(
+    `/v1/observability/stores/${encodeURIComponent(storeUid)}/profitability?${params.toString()}`
+  );
+
+  const response = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `Impossible de charger le tableau de bord de rentabilité (${response.status}).`;
+    try {
+      const payload = (await response.json()) as { message?: string };
+      if (payload?.message) {
+        errorMessage = payload.message;
+      }
+    } catch {
+      // keep default localized message
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as StoreProfitabilityResponse;
 }
