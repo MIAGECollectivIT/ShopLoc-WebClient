@@ -1,9 +1,11 @@
 import * as React from 'react';
 import type { MerchantStoreOrderResponse, StorePickupStatus } from '@/types/order';
 import type { Store } from '@/types/store';
-import { getMerchantStoreOrders, markMerchantOrderPickedUp } from '@/lib/api';
+import { getMerchantStoreOrders } from '@/lib/api';
 import { MerchantOrderCard, MerchantOrderCardSkeleton } from '@/components/MerchantOrderCard';
 import { ValidateOrderPickupDialog } from '@/components/ValidateOrderPickupDialog';
+import { ConfirmOrderPickupDialog } from '@/components/ConfirmOrderPickupDialog';
+import { LookupOrderPickupDialog } from '@/components/LookupOrderPickupDialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -22,11 +24,22 @@ import {
   ClipboardList,
   Clock,
   PackageCheck,
+  QrCode,
   RefreshCw,
   Search,
   ShoppingBag,
   X,
 } from 'lucide-react';
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+type OrderFilterTab = StorePickupStatus | 'ALL';
 
 export interface MerchantOrdersDashboardProps {
   store: Store;
@@ -41,13 +54,16 @@ export function MerchantOrdersDashboard({
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [activeFilter, setActiveFilter] = React.useState<StorePickupStatus>('PENDING_PREPARATION');
+  const [activeFilter, setActiveFilter] = React.useState<OrderFilterTab>('PENDING_PREPARATION');
   const [searchQuery, setSearchQuery] = React.useState('');
 
   const [dialogOrder, setDialogOrder] = React.useState<MerchantStoreOrderResponse | null>(null);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
 
-  const [confirmingRef, setConfirmingRef] = React.useState<string | null>(null);
+  const [confirmDialogOrder, setConfirmDialogOrder] =
+    React.useState<MerchantStoreOrderResponse | null>(null);
+  const [isConfirmDialogOpen, setIsConfirmDialogOpen] = React.useState(false);
+  const [isLookupDialogOpen, setIsLookupDialogOpen] = React.useState(false);
   const [toastBanner, setToastBanner] = React.useState<string | null>(null);
 
   const isRevoked = store.status === 'REVOKED';
@@ -95,17 +111,24 @@ export function MerchantOrdersDashboard({
   }, [orders]);
 
   const filteredOrders = React.useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearchText(searchQuery);
     const matching = orders.filter((o) => {
-      if (o.pickupStatus !== activeFilter) return false;
+      if (!q && activeFilter !== 'ALL' && o.pickupStatus !== activeFilter) return false;
       if (!q) return true;
-      const inRef = o.orderReference.toLowerCase().includes(q);
-      const inClient = (o.clientCode || '').toLowerCase().includes(q);
-      const inItems = o.items.some((item) => item.productName.toLowerCase().includes(q));
-      return inRef || inClient || inItems;
+      const inRef = normalizeSearchText(o.orderReference).includes(q);
+      const inUid = normalizeSearchText(o.orderUid).includes(q);
+      const inClient = normalizeSearchText(o.clientCode || '').includes(q);
+      const email = o.customerEmail || '';
+      const inEmail = normalizeSearchText(email).includes(q);
+      const derivedCustomerName = email.includes('@')
+        ? email.split('@')[0].replace(/[._-]+/g, ' ')
+        : email;
+      const inCustomerName = normalizeSearchText(derivedCustomerName).includes(q);
+      const inItems = o.items.some((item) => normalizeSearchText(item.productName).includes(q));
+      return inRef || inUid || inClient || inEmail || inCustomerName || inItems;
     });
 
-    if (activeFilter === 'PENDING_PREPARATION') {
+    if (activeFilter === 'PENDING_PREPARATION' && !q) {
       return [...matching].sort(
         (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
       );
@@ -150,28 +173,19 @@ export function MerchantOrdersDashboard({
     [onPendingCountChange, showSuccessToast]
   );
 
-  const handleConfirmPickup = React.useCallback(
-    async (order: MerchantStoreOrderResponse) => {
-      if (confirmingRef) return;
-      try {
-        setConfirmingRef(order.orderReference);
-        setError(null);
-        const updated = await markMerchantOrderPickedUp(store.uid, order.orderReference);
-        setOrders((prev) =>
-          prev.map((item) => (item.orderReference === updated.orderReference ? updated : item))
-        );
-        showSuccessToast(
-          `Retrait en boutique confirmé pour la commande ${updated.orderReference}.`
-        );
-      } catch (err: unknown) {
-        setError(
-          err instanceof Error ? err.message : 'Impossible de confirmer le retrait de la commande.'
-        );
-      } finally {
-        setConfirmingRef(null);
-      }
+  const handleConfirmPickup = React.useCallback((order: MerchantStoreOrderResponse) => {
+    setConfirmDialogOrder(order);
+    setIsConfirmDialogOpen(true);
+  }, []);
+
+  const handleOrderPickedUp = React.useCallback(
+    (updated: MerchantStoreOrderResponse) => {
+      setOrders((prev) =>
+        prev.map((item) => (item.orderReference === updated.orderReference ? updated : item))
+      );
+      showSuccessToast(`Retrait en boutique confirmé pour la commande ${updated.orderReference}.`);
     },
-    [confirmingRef, store.uid, showSuccessToast]
+    [showSuccessToast]
   );
 
   const handleResetFilters = React.useCallback(() => {
@@ -194,17 +208,29 @@ export function MerchantOrdersDashboard({
               </CardDescription>
             </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isLoading}
-              onClick={fetchStoreOrders}
-              className="gap-1.5 text-xs self-start sm:self-auto cursor-pointer"
-            >
-              <RefreshCw className={`size-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              <span>Actualiser</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <Button
+                type="button"
+                size="sm"
+                disabled={isRevoked || isLoading}
+                onClick={() => setIsLookupDialogOpen(true)}
+                className="gap-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer shadow-xs"
+              >
+                <QrCode className="size-3.5" />
+                <span>Valider par code / QR</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isLoading}
+                onClick={fetchStoreOrders}
+                className="gap-1.5 text-xs cursor-pointer"
+              >
+                <RefreshCw className={`size-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                <span>Actualiser</span>
+              </Button>
+            </div>
           </div>
         </CardHeader>
 
@@ -273,6 +299,23 @@ export function MerchantOrdersDashboard({
                   {counts.pickedUp}
                 </Badge>
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeFilter === 'ALL'}
+                onClick={() => setActiveFilter('ALL')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer focus-visible:ring-2 focus-visible:ring-ring ${
+                  activeFilter === 'ALL'
+                    ? 'bg-background text-foreground font-semibold shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <ClipboardList className="size-3.5 text-muted-foreground" />
+                <span>Toutes</span>
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
+                  {orders.length}
+                </Badge>
+              </button>
             </div>
 
             <div className="relative w-full md:w-64">
@@ -281,7 +324,7 @@ export function MerchantOrdersDashboard({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Réf. commande, code client, article..."
+                placeholder="Réf., nom/email client, code, article..."
                 aria-label="Rechercher une commande"
                 className="pl-8 pr-8 h-8 text-xs"
               />
@@ -393,7 +436,9 @@ export function MerchantOrdersDashboard({
               key={`${order.orderReference}-${order.storeUid}`}
               order={order}
               isRevoked={isRevoked}
-              isConfirmingPickup={confirmingRef === order.orderReference}
+              isConfirmingPickup={
+                isConfirmDialogOpen && confirmDialogOrder?.orderReference === order.orderReference
+              }
               onOpenValidateDialog={handleOpenValidateDialog}
               onConfirmPickup={handleConfirmPickup}
             />
@@ -407,6 +452,21 @@ export function MerchantOrdersDashboard({
         order={dialogOrder}
         store={store}
         onValidated={handleOrderValidated}
+      />
+
+      <ConfirmOrderPickupDialog
+        open={isConfirmDialogOpen}
+        onOpenChange={setIsConfirmDialogOpen}
+        order={confirmDialogOrder}
+        store={store}
+        onConfirmed={handleOrderPickedUp}
+      />
+
+      <LookupOrderPickupDialog
+        open={isLookupDialogOpen}
+        onOpenChange={setIsLookupDialogOpen}
+        store={store}
+        onConfirmed={handleOrderPickedUp}
       />
     </section>
   );

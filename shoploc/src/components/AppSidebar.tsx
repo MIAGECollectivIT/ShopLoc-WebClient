@@ -44,12 +44,23 @@ import {
   IdCard,
   Store as StoreIcon,
   QrCode,
+  CreditCard,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { logoutUser } from '@/lib/api';
 import { ROUTES } from '@/config/routes';
 import { UserProfileEditDialog } from '@/components/UserProfileEditDialog';
 import { EmailNotificationPreferencesCard } from '@/components/EmailNotificationPreferencesCard';
+const LookupOrderPickupDialog = React.lazy(() =>
+  import('@/components/LookupOrderPickupDialog').then((m) => ({
+    default: m.LookupOrderPickupDialog,
+  }))
+);
+const LoyaltyScanDialog = React.lazy(() =>
+  import('@/components/LoyaltyScanDialog').then((m) => ({
+    default: m.LoyaltyScanDialog,
+  }))
+);
 
 interface AppSidebarProps {
   currentPath?: string;
@@ -59,6 +70,8 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
   const [isProfileOpen, setIsProfileOpen] = React.useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const [isWalletOpen, setIsWalletOpen] = React.useState(false);
+  const [isPickupLookupOpen, setIsPickupLookupOpen] = React.useState(false);
+  const [isLoyaltyScanOpen, setIsLoyaltyScanOpen] = React.useState(false);
 
   const { user, isAuthenticated, role } = useAuth();
 
@@ -238,11 +251,29 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
                   <SidebarMenu>
                     <SidebarMenuItem>
                       <SidebarMenuButton
-                        render={<a href="/stores/my-stores" />}
-                        isActive={_currentPath.startsWith('/stores/my-stores')}
+                        render={<a href={ROUTES.myStores.path} />}
+                        isActive={_currentPath.startsWith(ROUTES.myStores.path)}
                       >
                         <StoreIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
                         <span className="font-medium text-foreground">Mes commerces</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        onClick={() => setIsPickupLookupOpen(true)}
+                        className="cursor-pointer"
+                      >
+                        <QrCode className="size-4 text-emerald-600 dark:text-emerald-400" />
+                        <span className="font-medium text-foreground">Valider une commande</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        onClick={() => setIsLoyaltyScanOpen(true)}
+                        className="cursor-pointer"
+                      >
+                        <CreditCard className="size-4 text-emerald-600 dark:text-emerald-400" />
+                        <span className="font-medium text-foreground">Scanner carte fidélité</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   </SidebarMenu>
@@ -640,6 +671,20 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isAuthenticated && (role === 'MERCHANT' || role === 'ADMIN') && (
+        <React.Suspense fallback={null}>
+          {isPickupLookupOpen && (
+            <LookupOrderPickupDialog
+              open={isPickupLookupOpen}
+              onOpenChange={setIsPickupLookupOpen}
+            />
+          )}
+          {isLoyaltyScanOpen && (
+            <LoyaltyScanDialog open={isLoyaltyScanOpen} onOpenChange={setIsLoyaltyScanOpen} />
+          )}
+        </React.Suspense>
+      )}
     </>
   );
 }

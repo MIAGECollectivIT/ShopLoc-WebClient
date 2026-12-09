@@ -44,6 +44,7 @@ export interface OrderStoreSummaryResponse {
   items: OrderItemResponse[];
   pickupStatus?: StorePickupStatus | null;
   pickupDeadline?: string | null;
+  pickupCode?: string | null;
   validatedAt?: string | null;
   pickedUpAt?: string | null;
 }
@@ -74,6 +75,7 @@ export interface MerchantStoreOrderResponse {
   storeUid: string;
   storeName: string;
   clientCode?: string | null;
+  customerEmail?: string | null;
   orderStatus: OrderStatus;
   pickupStatus: StorePickupStatus;
   storeSubtotal: number;

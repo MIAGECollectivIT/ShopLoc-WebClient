@@ -723,11 +723,37 @@ export async function validateMerchantOrderReady(
 }
 
 /**
+ * Looks up a READY_FOR_PICKUP Click & Collect order for a store by its 6-char pickup code (SLE-52).
+ */
+export async function lookupMerchantOrderByPickupCode(
+  storeUid: string,
+  pickupCode: string,
+  token?: string
+): Promise<MerchantStoreOrderResponse> {
+  const params = new URLSearchParams({ pickupCode: pickupCode.trim().toUpperCase() });
+  const endpoint = getApiEndpoint(
+    `/v1/sales/stores/${encodeURIComponent(storeUid)}/orders/lookup?${params.toString()}`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: buildSalesAuthHeaders(token),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await parseSalesApiError(res, 'Aucune commande prête trouvée pour ce code de retrait')
+    );
+  }
+  return (await res.json()) as MerchantStoreOrderResponse;
+}
+
+/**
  * Marks a store's Click & Collect items as collected in-store by the customer (SLE-52).
  */
 export async function markMerchantOrderPickedUp(
   storeUid: string,
   orderReference: string,
+  pickupCode: string,
   token?: string
 ): Promise<MerchantStoreOrderResponse> {
   const endpoint = getApiEndpoint(
@@ -735,7 +761,8 @@ export async function markMerchantOrderPickedUp(
   );
   const res = await fetchWithTimeout(endpoint, {
     method: 'PATCH',
-    headers: buildSalesAuthHeaders(token),
+    headers: buildSalesAuthHeaders(token, true),
+    body: JSON.stringify({ pickupCode }),
   });
 
   if (!res.ok) {
