@@ -23,7 +23,8 @@ export function ClientCameraScanner({
   autoStart = true,
   className,
 }: ClientCameraScannerProps) {
-  const readerElementId = 'html5qr-reader-viewport';
+  const rawId = React.useId();
+  const readerElementId = `html5qr-reader-${rawId.replace(/:/g, '')}`;
 
   const html5QrCodeRef = React.useRef<Html5Qrcode | null>(null);
   const hasAutoStartedRef = React.useRef(false);

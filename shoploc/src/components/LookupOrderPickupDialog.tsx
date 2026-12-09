@@ -1,9 +1,10 @@
 import * as React from 'react';
 import type { MerchantStoreOrderResponse } from '@/types/order';
-import type { Store, StoreResponse } from '@/types/store';
+import type { Store } from '@/types/store';
+import { useMerchantStores } from '@/hooks/useMerchantStores';
 import { formatMoney } from '@/lib/format';
 import { confirmPickupCodeSchema } from '@/lib/validation/orderPickup';
-import { getMyStores, lookupMerchantOrderByPickupCode, markMerchantOrderPickedUp } from '@/lib/api';
+import { lookupMerchantOrderByPickupCode, markMerchantOrderPickedUp } from '@/lib/api';
 const ClientCameraScanner = React.lazy(() =>
   import('@/components/ClientCameraScanner').then((m) => ({
     default: m.ClientCameraScanner,
@@ -56,9 +57,13 @@ export function LookupOrderPickupDialog({
   store,
   onConfirmed,
 }: LookupOrderPickupDialogProps) {
-  const [myStores, setMyStores] = React.useState<StoreResponse[]>([]);
-  const [selectedStoreUid, setSelectedStoreUid] = React.useState<string>('');
-  const [isLoadingStores, setIsLoadingStores] = React.useState(false);
+  const {
+    stores: myStores,
+    selectedStoreUid,
+    setSelectedStoreUid,
+    isLoading: isLoadingStores,
+    error: storesError,
+  } = useMerchantStores(open && !store);
 
   const [mode, setMode] = React.useState<'manual' | 'qr'>('qr');
   const [pickupCode, setPickupCode] = React.useState('');
@@ -71,6 +76,7 @@ export function LookupOrderPickupDialog({
   const [verifiedCode, setVerifiedCode] = React.useState<string>('');
 
   const activeStoreUid = store?.uid ?? selectedStoreUid;
+  const displayError = error ?? storesError;
 
   React.useEffect(() => {
     if (!open) return;
@@ -83,32 +89,7 @@ export function LookupOrderPickupDialog({
     setIsConfirming(false);
     setMatchedOrder(null);
     setVerifiedCode('');
-
-    if (!store) {
-      let active = true;
-      setIsLoadingStores(true);
-      getMyStores()
-        .then((list) => {
-          if (!active) return;
-          setMyStores(list);
-          if (list.length > 0) {
-            setSelectedStoreUid((prev) =>
-              prev && list.some((s) => s.uid === prev) ? prev : list[0].uid
-            );
-          }
-        })
-        .catch((err: unknown) => {
-          if (!active) return;
-          setError(err instanceof Error ? err.message : 'Impossible de charger vos commerces.');
-        })
-        .finally(() => {
-          if (active) setIsLoadingStores(false);
-        });
-      return () => {
-        active = false;
-      };
-    }
-  }, [open, store]);
+  }, [open]);
 
   const handleLookup = React.useCallback(
     async (rawCode: string) => {
@@ -222,7 +203,7 @@ export function LookupOrderPickupDialog({
           </div>
         )}
 
-        {!store && !isLoadingStores && myStores.length === 0 && !error && (
+        {!store && !isLoadingStores && myStores.length === 0 && !displayError && (
           <div className="p-3 rounded-lg bg-muted/40 text-muted-foreground text-xs">
             Aucun commerce associé à votre compte.
           </div>
@@ -238,10 +219,10 @@ export function LookupOrderPickupDialog({
           </div>
         )}
 
-        {error && (
+        {displayError && (
           <div className="p-2.5 rounded-lg bg-destructive/10 text-destructive text-xs flex items-center gap-2">
             <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
+            <span>{displayError}</span>
           </div>
         )}
 

@@ -1,6 +1,6 @@
 import * as React from 'react';
-import type { StoreResponse } from '@/types/store';
-import { getMyStores } from '@/lib/api';
+import type { Store } from '@/types/store';
+import { useMerchantStores } from '@/hooks/useMerchantStores';
 import { MerchantLoyaltyScanner } from '@/components/MerchantLoyaltyScanner';
 import {
   Dialog,
@@ -23,44 +23,14 @@ export interface LoyaltyScanDialogProps {
  * customer's loyalty card (QR or manual code) directly from the sidebar.
  */
 export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps) {
-  const [myStores, setMyStores] = React.useState<StoreResponse[]>([]);
-  const [selectedStoreUid, setSelectedStoreUid] = React.useState<string>('');
-  const [isLoadingStores, setIsLoadingStores] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!open) return;
-    let active = true;
-    setIsLoadingStores(true);
-    setError(null);
-
-    getMyStores()
-      .then((list) => {
-        if (!active) return;
-        setMyStores(list);
-        if (list.length > 0) {
-          setSelectedStoreUid((prev) =>
-            prev && list.some((s) => s.uid === prev) ? prev : list[0].uid
-          );
-        }
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : 'Impossible de charger vos commerces.');
-      })
-      .finally(() => {
-        if (active) setIsLoadingStores(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [open]);
-
-  const selectedStore = React.useMemo(
-    () => myStores.find((s) => s.uid === selectedStoreUid) ?? null,
-    [myStores, selectedStoreUid]
-  );
+  const {
+    stores: myStores,
+    selectedStoreUid,
+    setSelectedStoreUid,
+    selectedStore,
+    isLoading: isLoadingStores,
+    error,
+  } = useMerchantStores(open);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

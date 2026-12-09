@@ -75,6 +75,7 @@ export interface MerchantStoreOrderResponse {
   storeUid: string;
   storeName: string;
   clientCode?: string | null;
+  customerEmail?: string | null;
   orderStatus: OrderStatus;
   pickupStatus: StorePickupStatus;
   storeSubtotal: number;

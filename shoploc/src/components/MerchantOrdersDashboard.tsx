@@ -118,8 +118,14 @@ export function MerchantOrdersDashboard({
       const inRef = normalizeSearchText(o.orderReference).includes(q);
       const inUid = normalizeSearchText(o.orderUid).includes(q);
       const inClient = normalizeSearchText(o.clientCode || '').includes(q);
+      const email = o.customerEmail || '';
+      const inEmail = normalizeSearchText(email).includes(q);
+      const derivedCustomerName = email.includes('@')
+        ? email.split('@')[0].replace(/[._-]+/g, ' ')
+        : email;
+      const inCustomerName = normalizeSearchText(derivedCustomerName).includes(q);
       const inItems = o.items.some((item) => normalizeSearchText(item.productName).includes(q));
-      return inRef || inUid || inClient || inItems;
+      return inRef || inUid || inClient || inEmail || inCustomerName || inItems;
     });
 
     if (activeFilter === 'PENDING_PREPARATION' && !q) {
@@ -318,7 +324,7 @@ export function MerchantOrdersDashboard({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Réf. commande, code client, article..."
+                placeholder="Réf., nom/email client, code, article..."
                 aria-label="Rechercher une commande"
                 className="pl-8 pr-8 h-8 text-xs"
               />

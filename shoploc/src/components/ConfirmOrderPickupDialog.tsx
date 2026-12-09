@@ -85,7 +85,7 @@ export function ConfirmOrderPickupDialog({
   );
 
   const handleFormSubmit = React.useCallback(
-    (e: React.FormEvent) => {
+    (e: React.SyntheticEvent<HTMLFormElement>) => {
       e.preventDefault();
       void submitPickupCode(pickupCode);
     },
