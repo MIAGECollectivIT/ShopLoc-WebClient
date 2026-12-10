@@ -1,11 +1,20 @@
 import * as React from 'react';
 import { useAuth } from '@/lib/auth';
 import {
-  getCustomerOrders,
+  getCustomerOrdersPage,
   downloadOrderReceiptPdf,
   resendOrderReceiptEmail,
   triggerBlobDownload,
 } from '@/lib/api';
+import { usePaginatedList } from '@/hooks/usePaginatedList';
+import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
+import {
+  DEFAULT_ORDERS_PER_PAGE,
+  MAX_ORDERS_PER_PAGE,
+  MIN_ORDERS_PER_PAGE,
+  ORDERS_PER_PAGE_OPTIONS,
+  SINGLE_COLUMN_GRID,
+} from '@/types/pagination';
 import type { OrderResponse } from '@/types/order';
 import { ROUTES } from '@/config/routes';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,9 +45,7 @@ import { PickupCodeQrDisplay } from '@/components/PickupCodeQrDisplay';
 
 export function CustomerOrdersSection() {
   const { token, isAuthenticated } = useAuth();
-  const [orders, setOrders] = React.useState<OrderResponse[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const listTopRef = React.useRef<HTMLDivElement | null>(null);
 
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
   const [downloadError, setDownloadError] = React.useState<{ id: string; message: string } | null>(
@@ -49,32 +56,44 @@ export function CustomerOrdersSection() {
   const [resendSuccessId, setResendSuccessId] = React.useState<string | null>(null);
   const [expandedItineraryRef, setExpandedItineraryRef] = React.useState<string | null>(null);
 
-  const fetchOrders = React.useCallback(async () => {
-    if (!isAuthenticated) {
-      setIsLoading(false);
-      return;
-    }
+  const fetchOrdersPage = React.useCallback(
+    (targetPage: number, targetSize: number) =>
+      getCustomerOrdersPage({ page: targetPage, size: targetSize }, token || undefined),
+    [token]
+  );
 
-    try {
-      setIsLoading(true);
-      setError(null);
-      const data = await getCustomerOrders(token || undefined);
-      setOrders(data);
-    } catch (err) {
-      console.error('Erreur chargement commandes:', err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de récupérer vos commandes. Veuillez réessayer.'
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [isAuthenticated, token]);
+  const {
+    items: orders,
+    page,
+    rowsPerPage,
+    pageSize,
+    totalElements,
+    totalPages,
+    isLoading,
+    error,
+    setPage,
+    setRowsPerPage,
+    retry: fetchOrders,
+  } = usePaginatedList<OrderResponse>({
+    fetchPage: fetchOrdersPage,
+    filterKey: isAuthenticated ? token || 'authenticated' : 'anonymous',
+    defaultRowsPerPage: DEFAULT_ORDERS_PER_PAGE,
+    columns: SINGLE_COLUMN_GRID,
+    minRowsPerPage: MIN_ORDERS_PER_PAGE,
+    maxRowsPerPage: MAX_ORDERS_PER_PAGE,
+    enabled: isAuthenticated,
+    onPageLoaded: () => {
+      setExpandedItineraryRef(null);
+    },
+  });
 
-  React.useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+  const handleBottomPageChange = React.useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [setPage]
+  );
 
   const handleDownload = async (order: OrderResponse) => {
     const targetId = order.uid;
@@ -222,24 +241,43 @@ export function CustomerOrdersSection() {
     return <Badge variant="outline">{status}</Badge>;
   };
 
+  const showPaginationBars = isAuthenticated && !error && (totalElements > 0 || isLoading);
+
   return (
-    <div className="space-y-4">
+    <div ref={listTopRef} className="space-y-4 scroll-mt-4">
       {/* Top summary row: lifted order count */}
-      {!isLoading && orders.length > 0 && (
+      {!isLoading && totalElements > 0 && (
         <div className="flex items-center justify-between gap-4 pb-1">
           <p className="text-xs sm:text-sm text-muted-foreground">
             Historique de vos commandes Click & Collect
           </p>
           <Badge variant="secondary" className="font-mono font-semibold text-xs px-2.5 py-1">
-            {orders.length} {orders.length > 1 ? 'commandes' : 'commande'}
+            {totalElements} {totalElements > 1 ? 'commandes' : 'commande'}
           </Badge>
         </div>
+      )}
+
+      {showPaginationBars && (
+        <CatalogPaginationBar
+          page={page}
+          totalPages={totalPages}
+          totalElements={totalElements}
+          rowsPerPage={rowsPerPage}
+          isLoading={isLoading}
+          columns={SINGLE_COLUMN_GRID}
+          rowsOptions={ORDERS_PER_PAGE_OPTIONS}
+          selectorLabel="Commandes / page :"
+          optionUnitLabel="commandes"
+          itemLabel="commandes"
+          onPageChange={setPage}
+          onRowsPerPageChange={setRowsPerPage}
+        />
       )}
 
       {/* Loading state */}
       {isLoading && (
         <div className="space-y-4">
-          {[1, 2].map((i) => (
+          {Array.from({ length: Math.min(pageSize, 5) }).map((_, i) => (
             <Card key={i} className="border-border bg-card rounded-xl shadow-xs overflow-hidden">
               <CardHeader className="p-4 pb-3 border-b border-border/50 bg-muted/20">
                 <div className="flex justify-between items-center">
@@ -603,6 +641,23 @@ export function CustomerOrdersSection() {
             );
           })}
         </div>
+      )}
+
+      {showPaginationBars && (
+        <CatalogPaginationBar
+          page={page}
+          totalPages={totalPages}
+          totalElements={totalElements}
+          rowsPerPage={rowsPerPage}
+          isLoading={isLoading}
+          columns={SINGLE_COLUMN_GRID}
+          rowsOptions={ORDERS_PER_PAGE_OPTIONS}
+          selectorLabel="Commandes / page :"
+          optionUnitLabel="commandes"
+          itemLabel="commandes"
+          onPageChange={handleBottomPageChange}
+          onRowsPerPageChange={setRowsPerPage}
+        />
       )}
     </div>
   );

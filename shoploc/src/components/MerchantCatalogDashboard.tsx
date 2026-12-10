@@ -14,6 +14,8 @@ import {
 import { StockControl } from '@/components/StockControl';
 import { ProductFormDialog } from '@/components/ProductFormDialog';
 import { ProductImage } from '@/components/ProductImage';
+import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
+import { useClientPaginatedList } from '@/hooks/useClientPaginatedList';
 import { getStoreProducts, deleteProduct } from '@/lib/api';
 import { type Product, type StockStatus, getStockStatus } from '@/types/product';
 import {
@@ -142,18 +144,45 @@ export function MerchantCatalogDashboard({
   ).length;
 
   // Filtered products list
-  const filteredProducts = products.filter((p) => {
-    const matchesSearch =
-      searchQuery.trim() === '' ||
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.reference.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()));
+  const filteredProducts = React.useMemo(
+    () =>
+      products.filter((p) => {
+        const matchesSearch =
+          searchQuery.trim() === '' ||
+          p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          p.reference.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()));
 
-    if (!matchesSearch) return false;
+        if (!matchesSearch) return false;
 
-    if (stockFilter === 'ALL') return true;
-    return getStockStatus(p.stockQuantity, p.alertThreshold) === stockFilter;
+        if (stockFilter === 'ALL') return true;
+        return getStockStatus(p.stockQuantity, p.alertThreshold) === stockFilter;
+      }),
+    [products, searchQuery, stockFilter]
+  );
+
+  const listTopRef = React.useRef<HTMLDivElement | null>(null);
+  const {
+    items: paginatedProducts,
+    page,
+    rowsPerPage,
+    totalElements: filteredTotalElements,
+    totalPages,
+    setPage,
+    setRowsPerPage,
+  } = useClientPaginatedList(filteredProducts, {
+    filterKey: `${searchQuery.trim()}:${stockFilter}`,
   });
+
+  const handleBottomPageChange = React.useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [setPage]
+  );
+
+  const showPaginationBars = !isLoading && !error && filteredTotalElements > 0;
 
   return (
     <div className="space-y-6">
@@ -348,188 +377,214 @@ export function MerchantCatalogDashboard({
         </div>
       </div>
 
-      {/* Catalog Listing */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="border border-border rounded-xl p-4 space-y-3 animate-pulse bg-card"
-            >
-              <div className="h-40 bg-muted rounded-lg" />
-              <div className="h-4 bg-muted rounded w-3/4" />
-              <div className="h-3 bg-muted rounded w-1/2" />
-              <div className="h-8 bg-muted rounded" />
-            </div>
-          ))}
-        </div>
-      ) : error ? (
-        <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-          <AlertTriangle className="size-8 text-destructive mx-auto" />
-          <p className="text-sm font-medium text-destructive">{error}</p>
-          <Button variant="outline" size="sm" onClick={fetchCatalog}>
-            Réessayer
-          </Button>
-        </div>
-      ) : products.length === 0 ? (
-        /* Empty State: No products at all */
-        <div className="p-12 text-center bg-card border border-dashed border-border rounded-xl space-y-4">
-          <div className="size-14 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
-            <Package className="size-7" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-foreground">
-              Aucun produit dans votre catalogue
-            </h3>
-            <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              Ajoutez vos premiers produits avec photos et quantités disponibles pour permettre à
-              vos clients de commander en Click & Collect dès aujourd'hui.
-            </p>
-          </div>
-          <Button
-            onClick={() => {
-              setSelectedProduct(null);
-              setIsFormOpen(true);
-            }}
-            className="gap-2"
-          >
-            <PackagePlus className="size-4" />
-            Créer mon premier produit
-          </Button>
-        </div>
-      ) : filteredProducts.length === 0 ? (
-        /* Empty State: Filter or Search returned 0 results */
-        <div className="p-10 text-center bg-card border border-border rounded-xl space-y-3">
-          <Search className="size-7 text-muted-foreground mx-auto" />
-          <h4 className="text-sm font-medium text-foreground">Aucun résultat trouvé</h4>
-          <p className="text-xs text-muted-foreground">
-            Modifiez votre recherche "{searchQuery}" ou ajustez les filtres de stock.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setSearchQuery('');
-              setStockFilter('ALL');
-            }}
-          >
-            Réinitialiser les filtres
-          </Button>
-        </div>
-      ) : (
-        /* Products Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredProducts.map((product) => {
-            const status = getStockStatus(product.stockQuantity, product.alertThreshold);
+      <div ref={listTopRef} className="space-y-6 scroll-mt-4">
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={filteredTotalElements}
+            rowsPerPage={rowsPerPage}
+            itemLabel="articles"
+            onPageChange={setPage}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
 
-            return (
-              <Card
-                key={product.uid}
-                className="group relative flex flex-col justify-between overflow-hidden border-border hover:shadow-md transition-shadow bg-card"
+        {/* Catalog Listing */}
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="border border-border rounded-xl p-4 space-y-3 animate-pulse bg-card"
               >
-                <div>
-                  {/* Product Image */}
-                  <div className="relative aspect-4/3 w-full bg-muted/60 overflow-hidden flex items-center justify-center border-b border-border">
-                    <ProductImage
-                      storeUid={storeUid || product.storeUid}
-                      productUid={product.uid}
-                      imageUrl={product.imageUrl}
-                      alt={product.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      fallbackText="Aucun visuel"
-                    />
+                <div className="h-40 bg-muted rounded-lg" />
+                <div className="h-4 bg-muted rounded w-3/4" />
+                <div className="h-3 bg-muted rounded w-1/2" />
+                <div className="h-8 bg-muted rounded" />
+              </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
+            <AlertTriangle className="size-8 text-destructive mx-auto" />
+            <p className="text-sm font-medium text-destructive">{error}</p>
+            <Button variant="outline" size="sm" onClick={fetchCatalog}>
+              Réessayer
+            </Button>
+          </div>
+        ) : products.length === 0 ? (
+          /* Empty State: No products at all */
+          <div className="p-12 text-center bg-card border border-dashed border-border rounded-xl space-y-4">
+            <div className="size-14 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
+              <Package className="size-7" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold text-foreground">
+                Aucun produit dans votre catalogue
+              </h3>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                Ajoutez vos premiers produits avec photos et quantités disponibles pour permettre à
+                vos clients de commander en Click & Collect dès aujourd'hui.
+              </p>
+            </div>
+            <Button
+              onClick={() => {
+                setSelectedProduct(null);
+                setIsFormOpen(true);
+              }}
+              className="gap-2"
+            >
+              <PackagePlus className="size-4" />
+              Créer mon premier produit
+            </Button>
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          /* Empty State: Filter or Search returned 0 results */
+          <div className="p-10 text-center bg-card border border-border rounded-xl space-y-3">
+            <Search className="size-7 text-muted-foreground mx-auto" />
+            <h4 className="text-sm font-medium text-foreground">Aucun résultat trouvé</h4>
+            <p className="text-xs text-muted-foreground">
+              Modifiez votre recherche "{searchQuery}" ou ajustez les filtres de stock.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearchQuery('');
+                setStockFilter('ALL');
+              }}
+            >
+              Réinitialiser les filtres
+            </Button>
+          </div>
+        ) : (
+          /* Products Grid */
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {paginatedProducts.map((product) => {
+              const status = getStockStatus(product.stockQuantity, product.alertThreshold);
 
-                    {/* Reference & Stock Status Badge overlays */}
-                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                      <span className="bg-background/90 backdrop-blur-xs text-foreground font-mono text-[10px] font-semibold px-2 py-0.5 rounded shadow-xs border border-border">
-                        #{product.reference}
+              return (
+                <Card
+                  key={product.uid}
+                  className="group relative flex flex-col justify-between overflow-hidden border-border hover:shadow-md transition-shadow bg-card"
+                >
+                  <div>
+                    {/* Product Image */}
+                    <div className="relative aspect-4/3 w-full bg-muted/60 overflow-hidden flex items-center justify-center border-b border-border">
+                      <ProductImage
+                        storeUid={storeUid || product.storeUid}
+                        productUid={product.uid}
+                        imageUrl={product.imageUrl}
+                        alt={product.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        fallbackText="Aucun visuel"
+                      />
+
+                      {/* Reference & Stock Status Badge overlays */}
+                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                        <span className="bg-background/90 backdrop-blur-xs text-foreground font-mono text-[10px] font-semibold px-2 py-0.5 rounded shadow-xs border border-border">
+                          #{product.reference}
+                        </span>
+                      </div>
+
+                      <div className="absolute top-2.5 right-2.5">
+                        {status === 'IN_STOCK' && (
+                          <span className="bg-emerald-500/90 text-white font-medium text-[11px] px-2 py-0.5 rounded-full shadow-xs backdrop-blur-xs">
+                            En stock ({product.stockQuantity})
+                          </span>
+                        )}
+                        {status === 'LOW_STOCK' && (
+                          <span className="bg-amber-500/90 text-white font-medium text-[11px] px-2 py-0.5 rounded-full shadow-xs backdrop-blur-xs">
+                            Faible ({product.stockQuantity})
+                          </span>
+                        )}
+                        {status === 'OUT_OF_STOCK' && (
+                          <span className="bg-rose-600/90 text-white font-medium text-[11px] px-2 py-0.5 rounded-full shadow-xs backdrop-blur-xs">
+                            Rupture
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Header / Info */}
+                    <CardHeader className="p-4 pb-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <CardTitle className="text-base font-semibold text-foreground line-clamp-1">
+                          {product.name}
+                        </CardTitle>
+                        <span className="font-bold text-base text-primary whitespace-nowrap">
+                          {product.price.toFixed(2)} €
+                        </span>
+                      </div>
+                      {product.description && (
+                        <CardDescription className="text-xs line-clamp-2 mt-1">
+                          {product.description}
+                        </CardDescription>
+                      )}
+                    </CardHeader>
+                  </div>
+
+                  {/* Footer Controls: Quick Stock +/- and Actions */}
+                  <div className="p-4 pt-2 border-t border-border/60 bg-muted/20 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Ajuster le stock :
                       </span>
+                      <StockControl
+                        storeUid={storeUid}
+                        product={product}
+                        onStockUpdated={handleStockUpdated}
+                      />
                     </div>
 
-                    <div className="absolute top-2.5 right-2.5">
-                      {status === 'IN_STOCK' && (
-                        <span className="bg-emerald-500/90 text-white font-medium text-[11px] px-2 py-0.5 rounded-full shadow-xs backdrop-blur-xs">
-                          En stock ({product.stockQuantity})
-                        </span>
-                      )}
-                      {status === 'LOW_STOCK' && (
-                        <span className="bg-amber-500/90 text-white font-medium text-[11px] px-2 py-0.5 rounded-full shadow-xs backdrop-blur-xs">
-                          Faible ({product.stockQuantity})
-                        </span>
-                      )}
-                      {status === 'OUT_OF_STOCK' && (
-                        <span className="bg-rose-600/90 text-white font-medium text-[11px] px-2 py-0.5 rounded-full shadow-xs backdrop-blur-xs">
-                          Rupture
-                        </span>
-                      )}
+                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs gap-1.5"
+                        onClick={() => {
+                          setSelectedProduct(product);
+                          setIsFormOpen(true);
+                        }}
+                        title="Modifier les détails du produit"
+                      >
+                        <Pencil className="size-3.5" />
+                        Modifier
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="h-8 text-xs gap-1.5"
+                        onClick={() => setProductToDelete(product)}
+                        title="Supprimer définitivement ce produit"
+                      >
+                        <Trash2 className="size-3.5" />
+                        Supprimer
+                      </Button>
                     </div>
                   </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
 
-                  {/* Header / Info */}
-                  <CardHeader className="p-4 pb-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <CardTitle className="text-base font-semibold text-foreground line-clamp-1">
-                        {product.name}
-                      </CardTitle>
-                      <span className="font-bold text-base text-primary whitespace-nowrap">
-                        {product.price.toFixed(2)} €
-                      </span>
-                    </div>
-                    {product.description && (
-                      <CardDescription className="text-xs line-clamp-2 mt-1">
-                        {product.description}
-                      </CardDescription>
-                    )}
-                  </CardHeader>
-                </div>
-
-                {/* Footer Controls: Quick Stock +/- and Actions */}
-                <div className="p-4 pt-2 border-t border-border/60 bg-muted/20 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Ajuster le stock :
-                    </span>
-                    <StockControl
-                      storeUid={storeUid}
-                      product={product}
-                      onStockUpdated={handleStockUpdated}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 text-xs gap-1.5"
-                      onClick={() => {
-                        setSelectedProduct(product);
-                        setIsFormOpen(true);
-                      }}
-                      title="Modifier les détails du produit"
-                    >
-                      <Pencil className="size-3.5" />
-                      Modifier
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      className="h-8 text-xs gap-1.5"
-                      onClick={() => setProductToDelete(product)}
-                      title="Supprimer définitivement ce produit"
-                    >
-                      <Trash2 className="size-3.5" />
-                      Supprimer
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={filteredTotalElements}
+            rowsPerPage={rowsPerPage}
+            itemLabel="articles"
+            onPageChange={handleBottomPageChange}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+      </div>
 
       {/* Product Form Dialog (Create / Edit) */}
       <ProductFormDialog

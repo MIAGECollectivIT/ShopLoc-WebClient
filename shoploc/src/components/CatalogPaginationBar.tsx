@@ -10,6 +10,14 @@ export interface CatalogPaginationBarProps {
   rowsPerPage: number;
   isLoading?: boolean;
   itemLabel?: string;
+  /** Number of cards per row (defaults to 3; set to 1 for single-column order lists). */
+  columns?: number;
+  /** Selectable row counts in the dropdown (defaults to 3..10). */
+  rowsOptions?: number[];
+  /** Custom label before the dropdown. */
+  selectorLabel?: string;
+  /** Unit label inside each dropdown option when columns === 1 (e.g. "commandes"). */
+  optionUnitLabel?: string;
   onPageChange: (nextPage: number) => void;
   onRowsPerPageChange: (rows: number) => void;
 }
@@ -24,6 +32,10 @@ export function CatalogPaginationBar({
   rowsPerPage,
   isLoading = false,
   itemLabel = 'éléments',
+  columns = CATALOG_GRID_COLUMNS,
+  rowsOptions = ROWS_PER_PAGE_OPTIONS,
+  selectorLabel,
+  optionUnitLabel = 'lignes',
   onPageChange,
   onRowsPerPageChange,
 }: CatalogPaginationBarProps) {
@@ -31,6 +43,7 @@ export function CatalogPaginationBar({
   const currentPageDisplay = Math.min(safeTotalPages, page + 1);
   const isFirstPage = page <= 0;
   const isLastPage = page >= safeTotalPages - 1;
+  const resolvedSelectorLabel = selectorLabel ?? (columns === 1 ? 'Par page :' : 'Lignes / page :');
 
   return (
     <nav
@@ -86,20 +99,20 @@ export function CatalogPaginationBar({
         </Button>
       </div>
 
-      {/* Right: rows per page selector (3 to 10 rows) */}
+      {/* Right: rows/items per page selector */}
       <div className="flex items-center justify-end gap-2">
         <label className="text-muted-foreground whitespace-nowrap">
-          Lignes / page :
+          {resolvedSelectorLabel}
           <select
             value={rowsPerPage}
             onChange={(e) => onRowsPerPageChange(Number(e.target.value))}
             disabled={isLoading}
             className={`${SELECT_CLASS} ml-2`}
-            aria-label="Nombre de lignes par page"
+            aria-label={resolvedSelectorLabel}
           >
-            {ROWS_PER_PAGE_OPTIONS.map((rows) => (
+            {rowsOptions.map((rows) => (
               <option key={rows} value={rows}>
-                {rows} lignes ({rows * CATALOG_GRID_COLUMNS})
+                {columns > 1 ? `${rows} lignes (${rows * columns})` : `${rows} ${optionUnitLabel}`}
               </option>
             ))}
           </select>

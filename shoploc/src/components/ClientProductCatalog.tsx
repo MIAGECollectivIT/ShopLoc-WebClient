@@ -9,10 +9,21 @@ import {
   ProductPromoBadges,
   getProductOfferSummary,
 } from '@/components/ProductPromoBadges';
-import { getStoreProducts, getStoreOffers } from '@/lib/api';
-import { type Product, getStockStatus } from '@/types/product';
+import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
+import { getGlobalProductsPage, getStoreOffers } from '@/lib/api';
+import { usePaginatedList } from '@/hooks/usePaginatedList';
+import { type GlobalCatalogProduct, getStockStatus } from '@/types/product';
 import type { StoreOffer } from '@/types/offer';
-import { ShoppingBag, Search, Package, AlertCircle, Plus, Minus, Check } from 'lucide-react';
+import {
+  ShoppingBag,
+  Search,
+  Package,
+  AlertCircle,
+  Plus,
+  Minus,
+  Check,
+  RefreshCw,
+} from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
 import type { CartItem } from '@/types/cart';
 import { CART_STORAGE_KEY } from '@/lib/cart';
@@ -27,13 +38,12 @@ interface ClientProductCatalogProps {
 
 export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatalogProps) {
   const { addItem, items: cartItems } = useCart();
-  const [products, setProducts] = React.useState<Product[]>([]);
   const [offers, setOffers] = React.useState<StoreOffer[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const listTopRef = React.useRef<HTMLDivElement | null>(null);
 
   // Search & Filter
   const [searchQuery, setSearchQuery] = React.useState('');
+  const [debouncedSearch, setDebouncedSearch] = React.useState('');
   const [inStockOnly, setInStockOnly] = React.useState(false);
   const [sortBy, setSortBy] = React.useState<'default' | 'price-asc' | 'price-desc' | 'name'>(
     'default'
@@ -48,40 +58,92 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
   // Toast notification
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
+  // Debounce search input by 300ms
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Load active store offers once per store
   React.useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
-    Promise.all([
-      getStoreProducts(storeUid),
-      getStoreOffers(storeUid, false).catch(() => [] as StoreOffer[]),
-    ])
-      .then(([items, storeOffers]) => {
-        if (isMounted) {
-          setProducts(items);
-          setOffers(storeOffers);
-          // Initialize quantity state
-          const initialQty: Record<string, number> = {};
-          items.forEach((p) => {
-            initialQty[p.uid] = p.stockQuantity > 0 ? 1 : 0;
-          });
-          setQuantities(initialQty);
-        }
+    getStoreOffers(storeUid, false)
+      .then((storeOffers) => {
+        if (isMounted) setOffers(storeOffers);
       })
-      .catch((err: unknown) => {
-        if (isMounted) {
-          setError(
-            err instanceof Error ? err.message : 'Impossible de récupérer les articles du magasin'
-          );
-        }
-      })
-      .finally(() => {
-        if (isMounted) setIsLoading(false);
+      .catch(() => {
+        if (isMounted) setOffers([]);
       });
-
     return () => {
       isMounted = false;
     };
   }, [storeUid]);
+
+  const filterKey = React.useMemo(
+    () =>
+      JSON.stringify({
+        storeUid,
+        query: debouncedSearch,
+        inStockOnly,
+        sort: sortBy,
+      }),
+    [storeUid, debouncedSearch, inStockOnly, sortBy]
+  );
+
+  const fetchProductsPage = React.useCallback(
+    (targetPage: number, targetSize: number) =>
+      getGlobalProductsPage({
+        storeUid,
+        query: debouncedSearch || undefined,
+        inStockOnly,
+        sort: sortBy,
+        page: targetPage,
+        size: targetSize,
+      }),
+    [storeUid, debouncedSearch, inStockOnly, sortBy]
+  );
+
+  const handlePageLoaded = React.useCallback((batch: GlobalCatalogProduct[]) => {
+    setQuantities((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const product of batch) {
+        if (next[product.uid] === undefined) {
+          next[product.uid] = product.stockQuantity > 0 ? 1 : 0;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
+  const {
+    items: products,
+    page,
+    rowsPerPage,
+    pageSize,
+    totalElements,
+    totalPages,
+    isLoading,
+    error,
+    setPage,
+    setRowsPerPage,
+    retry,
+  } = usePaginatedList<GlobalCatalogProduct>({
+    fetchPage: fetchProductsPage,
+    filterKey,
+    onPageLoaded: handlePageLoaded,
+  });
+
+  const handleBottomPageChange = React.useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [setPage]
+  );
 
   const handleQuantityChange = (productUid: string, delta: number, maxStock: number) => {
     setQuantities((prev) => {
@@ -91,14 +153,14 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
     });
   };
 
-  const handleAddToCart = (product: Product, remainingStock: number) => {
+  const handleAddToCart = (product: GlobalCatalogProduct, remainingStock: number) => {
     const qty = Math.min(remainingStock, quantities[product.uid] || 1);
     if (qty <= 0 || product.stockQuantity <= 0) return;
 
     const res = addItem({
       productUid: product.uid,
       storeUid: product.storeUid || storeUid,
-      storeName: storeName || 'Boutique',
+      storeName: storeName || product.storeName || 'Boutique',
       name: product.name,
       price: product.price,
       imageUrl: product.imageUrl,
@@ -117,29 +179,8 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Filtered & Sorted products
-  const filteredProducts = React.useMemo(() => {
-    let result = products.filter((p) => {
-      const matchesSearch =
-        searchQuery.trim() === '' ||
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()));
-
-      if (!matchesSearch) return false;
-      if (inStockOnly && p.stockQuantity <= 0) return false;
-      return true;
-    });
-
-    if (sortBy === 'price-asc') {
-      result = [...result].sort((a, b) => a.price - b.price);
-    } else if (sortBy === 'price-desc') {
-      result = [...result].sort((a, b) => b.price - a.price);
-    } else if (sortBy === 'name') {
-      result = [...result].sort((a, b) => a.name.localeCompare(b.name));
-    }
-
-    return result;
-  }, [products, searchQuery, inStockOnly, sortBy]);
+  const hasActiveFilters = searchQuery.trim() !== '' || inStockOnly || sortBy !== 'default';
+  const showPaginationBars = !error && (totalElements > 0 || isLoading);
 
   return (
     <div className="space-y-6">
@@ -166,7 +207,7 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
               Catalogue Click & Collect
             </h2>
             <Badge variant="secondary" className="font-mono text-xs">
-              {products.length} {products.length > 1 ? 'articles' : 'article'}
+              {totalElements} {totalElements > 1 ? 'articles' : 'article'}
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
@@ -218,187 +259,221 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
         </div>
       </div>
 
-      {/* Catalog Grid */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="border border-border rounded-xl p-4 space-y-3 bg-card animate-pulse"
-            >
-              <div className="aspect-4/3 bg-muted rounded-lg" />
-              <div className="h-4 bg-muted rounded w-2/3" />
-              <div className="h-3 bg-muted rounded w-1/3" />
-              <div className="h-9 bg-muted rounded" />
-            </div>
-          ))}
-        </div>
-      ) : error ? (
-        <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-2">
-          <AlertCircle className="size-8 text-destructive mx-auto" />
-          <p className="text-sm font-medium text-destructive">{error}</p>
-        </div>
-      ) : products.length === 0 ? (
-        <div className="p-12 text-center bg-card border border-border rounded-xl space-y-3">
-          <Package className="size-10 text-muted-foreground mx-auto stroke-1" />
-          <h3 className="text-base font-semibold text-foreground">
-            Aucun produit Click & Collect pour l'instant
-          </h3>
-          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Ce commerçant n'a pas encore publié d'articles pour la commande en ligne. Revenez très
-            bientôt !
-          </p>
-        </div>
-      ) : filteredProducts.length === 0 ? (
-        <div className="p-10 text-center bg-card border border-border rounded-xl space-y-2">
-          <Search className="size-8 text-muted-foreground mx-auto" />
-          <h4 className="text-sm font-medium text-foreground">Aucun produit trouvé</h4>
-          <p className="text-xs text-muted-foreground">
-            Essayez de modifier votre recherche ou de désactiver le filtre "En stock".
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredProducts.map((product) => {
-            const status = getStockStatus(product.stockQuantity);
-            const inCartItem = cartItems.find(
-              (i) => i.productUid === product.uid && i.storeUid === storeUid
-            );
-            const inCartQty = inCartItem?.quantity || 0;
-            const remainingStock = Math.max(0, product.stockQuantity - inCartQty);
-            const isAvailable = product.stockQuantity > 0;
-            const isMaxInCart = isAvailable && remainingStock === 0;
-            const selectedQty = Math.min(remainingStock || 1, quantities[product.uid] || 1);
+      <div ref={listTopRef} className="space-y-6 scroll-mt-4">
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            rowsPerPage={rowsPerPage}
+            isLoading={isLoading}
+            itemLabel="articles"
+            onPageChange={setPage}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
 
-            const { productDiscounts, freeGiftOffers, directPromoPrice } = getProductOfferSummary(
-              product,
-              offers
-            );
+        {/* Catalog Grid */}
+        {isLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {Array.from({ length: Math.min(pageSize, 15) }).map((_, i) => (
+              <div
+                key={i}
+                className="border border-border rounded-xl p-4 space-y-3 bg-card animate-pulse"
+              >
+                <div className="aspect-4/3 bg-muted rounded-lg" />
+                <div className="h-4 bg-muted rounded w-2/3" />
+                <div className="h-3 bg-muted rounded w-1/3" />
+                <div className="h-9 bg-muted rounded" />
+              </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
+            <AlertCircle className="size-8 text-destructive mx-auto" />
+            <p className="text-sm font-medium text-destructive">{error}</p>
+            <Button type="button" variant="outline" size="sm" onClick={retry} className="gap-1.5">
+              <RefreshCw className="size-3.5" />
+              <span>Réessayer</span>
+            </Button>
+          </div>
+        ) : products.length === 0 && !hasActiveFilters ? (
+          <div className="p-12 text-center bg-card border border-border rounded-xl space-y-3">
+            <Package className="size-10 text-muted-foreground mx-auto stroke-1" />
+            <h3 className="text-base font-semibold text-foreground">
+              Aucun produit Click & Collect pour l'instant
+            </h3>
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+              Ce commerçant n'a pas encore publié d'articles pour la commande en ligne. Revenez très
+              bientôt !
+            </p>
+          </div>
+        ) : products.length === 0 ? (
+          <div className="p-10 text-center bg-card border border-border rounded-xl space-y-2">
+            <Search className="size-8 text-muted-foreground mx-auto" />
+            <h4 className="text-sm font-medium text-foreground">Aucun produit trouvé</h4>
+            <p className="text-xs text-muted-foreground">
+              Essayez de modifier votre recherche ou de désactiver le filtre "En stock".
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {products.map((product) => {
+              const status = getStockStatus(product.stockQuantity);
+              const inCartItem = cartItems.find(
+                (i) => i.productUid === product.uid && i.storeUid === storeUid
+              );
+              const inCartQty = inCartItem?.quantity || 0;
+              const remainingStock = Math.max(0, product.stockQuantity - inCartQty);
+              const isAvailable = product.stockQuantity > 0;
+              const isMaxInCart = isAvailable && remainingStock === 0;
+              const selectedQty = Math.min(remainingStock || 1, quantities[product.uid] || 1);
 
-            const promoEyebrow =
-              productDiscounts.length > 0 || freeGiftOffers.length > 0 ? (
-                <ProductPromoBadges
-                  productDiscounts={productDiscounts}
-                  freeGiftOffers={freeGiftOffers}
-                />
-              ) : undefined;
+              const { productDiscounts, freeGiftOffers, directPromoPrice } = getProductOfferSummary(
+                product,
+                offers
+              );
 
-            return (
-              <CatalogItemCard
-                key={product.uid}
-                media={
-                  <ProductImage
-                    storeUid={product.storeUid || storeUid}
-                    productUid={product.uid}
-                    imageUrl={product.imageUrl}
-                    alt={product.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    fallbackText="Visuel bientôt disponible"
+              const promoEyebrow =
+                productDiscounts.length > 0 || freeGiftOffers.length > 0 ? (
+                  <ProductPromoBadges
+                    productDiscounts={productDiscounts}
+                    freeGiftOffers={freeGiftOffers}
                   />
-                }
-                topRightBadge={<CatalogStockBadge status={status} stock={product.stockQuantity} />}
-                eyebrow={promoEyebrow}
-                title={product.name}
-                valueSlot={
-                  <ProductPriceSlot price={product.price} directPromoPrice={directPromoPrice} />
-                }
-                description={product.description}
-                footer={
-                  !isAvailable ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled
-                      className="w-full h-8 text-xs opacity-60 cursor-not-allowed"
-                    >
-                      Victime de son succès (Rupture)
-                    </Button>
-                  ) : isMaxInCart ? (
-                    <div className="space-y-1">
+                ) : undefined;
+
+              return (
+                <CatalogItemCard
+                  key={product.uid}
+                  media={
+                    <ProductImage
+                      storeUid={product.storeUid || storeUid}
+                      productUid={product.uid}
+                      imageUrl={product.imageUrl}
+                      alt={product.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      fallbackText="Visuel bientôt disponible"
+                    />
+                  }
+                  topRightBadge={
+                    <CatalogStockBadge status={status} stock={product.stockQuantity} />
+                  }
+                  eyebrow={promoEyebrow}
+                  title={product.name}
+                  valueSlot={
+                    <ProductPriceSlot price={product.price} directPromoPrice={directPromoPrice} />
+                  }
+                  description={product.description}
+                  footer={
+                    !isAvailable ? (
                       <Button
                         type="button"
                         variant="secondary"
                         disabled
-                        className="w-full h-8 text-xs opacity-80 cursor-not-allowed gap-1.5 font-medium border border-border"
+                        className="w-full h-8 text-xs opacity-60 cursor-not-allowed"
                       >
-                        <Check className="size-3.5 text-emerald-600" />
-                        <span>Stock max au panier ({inCartQty})</span>
+                        Victime de son succès (Rupture)
                       </Button>
-                      <p className="text-[10px] text-center text-muted-foreground">
-                        Tout le stock disponible est dans votre panier
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        {/* Quantity decrement / increment */}
-                        <div className="inline-flex items-center rounded-lg border border-border bg-background shadow-xs p-0.5">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 rounded"
-                            onClick={() => handleQuantityChange(product.uid, -1, remainingStock)}
-                            disabled={selectedQty <= 1}
-                            aria-label="Diminuer la quantité"
-                          >
-                            <Minus className="size-3.5" />
-                          </Button>
-                          <span className="w-8 text-center text-xs font-semibold font-mono">
-                            {selectedQty}
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 rounded"
-                            onClick={() => handleQuantityChange(product.uid, 1, remainingStock)}
-                            disabled={selectedQty >= remainingStock}
-                            aria-label="Augmenter la quantité"
-                          >
-                            <Plus className="size-3.5" />
-                          </Button>
-                        </div>
-
-                        {/* Add to cart action */}
+                    ) : isMaxInCart ? (
+                      <div className="space-y-1">
                         <Button
                           type="button"
-                          onClick={() => handleAddToCart(product, remainingStock)}
-                          className={`flex-1 h-8 text-xs gap-1.5 shadow-xs transition-all ${
-                            justAddedUid === product.uid
-                              ? 'bg-emerald-600 hover:bg-emerald-600 text-white'
-                              : ''
-                          }`}
+                          variant="secondary"
+                          disabled
+                          className="w-full h-8 text-xs opacity-80 cursor-not-allowed gap-1.5 font-medium border border-border"
                         >
-                          {justAddedUid === product.uid ? (
-                            <>
-                              <Check className="size-3.5 animate-in zoom-in-50" />
-                              <span>Ajouté !</span>
-                            </>
-                          ) : (
-                            <>
-                              <ShoppingBag className="size-3.5" />
-                              <span>Ajouter ({(product.price * selectedQty).toFixed(2)} €)</span>
-                            </>
-                          )}
+                          <Check className="size-3.5 text-emerald-600" />
+                          <span>Stock max au panier ({inCartQty})</span>
                         </Button>
-                      </div>
-                      {inCartQty > 0 && (
-                        <p className="text-[10px] text-muted-foreground flex items-center justify-between px-0.5">
-                          <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                            ✓ {inCartQty} déjà au panier
-                          </span>
-                          <span>Reste {remainingStock} dispo</span>
+                        <p className="text-[10px] text-center text-muted-foreground">
+                          Tout le stock disponible est dans votre panier
                         </p>
-                      )}
-                    </div>
-                  )
-                }
-              />
-            );
-          })}
-        </div>
-      )}
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          {/* Quantity decrement / increment */}
+                          <div className="inline-flex items-center rounded-lg border border-border bg-background shadow-xs p-0.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 rounded"
+                              onClick={() => handleQuantityChange(product.uid, -1, remainingStock)}
+                              disabled={selectedQty <= 1}
+                              aria-label="Diminuer la quantité"
+                            >
+                              <Minus className="size-3.5" />
+                            </Button>
+                            <span className="w-8 text-center text-xs font-semibold font-mono">
+                              {selectedQty}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 rounded"
+                              onClick={() => handleQuantityChange(product.uid, 1, remainingStock)}
+                              disabled={selectedQty >= remainingStock}
+                              aria-label="Augmenter la quantité"
+                            >
+                              <Plus className="size-3.5" />
+                            </Button>
+                          </div>
+
+                          {/* Add to cart action */}
+                          <Button
+                            type="button"
+                            onClick={() => handleAddToCart(product, remainingStock)}
+                            className={`flex-1 h-8 text-xs gap-1.5 shadow-xs transition-all ${
+                              justAddedUid === product.uid
+                                ? 'bg-emerald-600 hover:bg-emerald-600 text-white'
+                                : ''
+                            }`}
+                          >
+                            {justAddedUid === product.uid ? (
+                              <>
+                                <Check className="size-3.5 animate-in zoom-in-50" />
+                                <span>Ajouté !</span>
+                              </>
+                            ) : (
+                              <>
+                                <ShoppingBag className="size-3.5" />
+                                <span>Ajouter ({(product.price * selectedQty).toFixed(2)} €)</span>
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                        {inCartQty > 0 && (
+                          <p className="text-[10px] text-muted-foreground flex items-center justify-between px-0.5">
+                            <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                              ✓ {inCartQty} déjà au panier
+                            </span>
+                            <span>Reste {remainingStock} dispo</span>
+                          </p>
+                        )}
+                      </div>
+                    )
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            rowsPerPage={rowsPerPage}
+            isLoading={isLoading}
+            itemLabel="articles"
+            onPageChange={handleBottomPageChange}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,12 @@
 import * as React from 'react';
-import { DEFAULT_ROWS_PER_PAGE, rowsToPageSize, type PageResponse } from '@/types/pagination';
+import {
+  CATALOG_GRID_COLUMNS,
+  DEFAULT_ROWS_PER_PAGE,
+  MAX_ROWS_PER_PAGE,
+  MIN_ROWS_PER_PAGE,
+  rowsToPageSize,
+  type PageResponse,
+} from '@/types/pagination';
 
 export interface UsePaginatedListOptions<T> {
   fetchPage: (page: number, size: number) => Promise<PageResponse<T>>;
@@ -8,6 +15,9 @@ export interface UsePaginatedListOptions<T> {
   initialFilterKey?: string;
   initialError?: string | null;
   defaultRowsPerPage?: number;
+  columns?: number;
+  minRowsPerPage?: number;
+  maxRowsPerPage?: number;
   enabled?: boolean;
   onPageLoaded?: (items: T[], page: number) => void;
 }
@@ -33,12 +43,15 @@ export function usePaginatedList<T>({
   initialFilterKey,
   initialError: ssrError = null,
   defaultRowsPerPage = DEFAULT_ROWS_PER_PAGE,
+  columns = CATALOG_GRID_COLUMNS,
+  minRowsPerPage = MIN_ROWS_PER_PAGE,
+  maxRowsPerPage = MAX_ROWS_PER_PAGE,
   enabled = true,
   onPageLoaded,
 }: UsePaginatedListOptions<T>): UsePaginatedListResult<T> {
   const [page, setPageState] = React.useState<number>(() => initialPage?.page ?? 0);
   const [rowsPerPage, setRowsPerPageState] = React.useState<number>(defaultRowsPerPage);
-  const pageSize = rowsToPageSize(rowsPerPage);
+  const pageSize = rowsToPageSize(rowsPerPage, columns, minRowsPerPage, maxRowsPerPage);
 
   const canHydrateInitial =
     Boolean(initialPage) &&
@@ -115,6 +128,7 @@ export function usePaginatedList<T>({
   // Fetch when filterKey, page, pageSize, or enabled changes
   React.useEffect(() => {
     if (!enabled) {
+      setIsLoading(false);
       return;
     }
 
