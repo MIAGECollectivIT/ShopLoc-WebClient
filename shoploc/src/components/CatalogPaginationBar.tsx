@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { PageNumberInput } from '@/components/PageNumberInput';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CATALOG_GRID_COLUMNS, ROWS_PER_PAGE_OPTIONS } from '@/types/pagination';
 
@@ -78,12 +79,13 @@ export function CatalogPaginationBar({
           <span>Précédent</span>
         </Button>
 
-        <span
-          className="min-w-[88px] text-center font-medium text-foreground tabular-nums px-2"
-          aria-live="polite"
-        >
-          Page {currentPageDisplay} / {safeTotalPages}
-        </span>
+        <PageNumberInput
+          currentPage={currentPageDisplay}
+          totalPages={safeTotalPages}
+          disabled={isLoading}
+          separator="/"
+          onPageSelect={(targetOneBased) => onPageChange(targetOneBased - 1)}
+        />
 
         <Button
           type="button"
