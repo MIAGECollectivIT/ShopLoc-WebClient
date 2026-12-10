@@ -6,6 +6,15 @@ import { MerchantOrderCard, MerchantOrderCardSkeleton } from '@/components/Merch
 import { ValidateOrderPickupDialog } from '@/components/ValidateOrderPickupDialog';
 import { ConfirmOrderPickupDialog } from '@/components/ConfirmOrderPickupDialog';
 import { LookupOrderPickupDialog } from '@/components/LookupOrderPickupDialog';
+import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
+import { useClientPaginatedList } from '@/hooks/useClientPaginatedList';
+import {
+  DEFAULT_ORDERS_PER_PAGE,
+  MAX_ORDERS_PER_PAGE,
+  MIN_ORDERS_PER_PAGE,
+  ORDERS_PER_PAGE_OPTIONS,
+  SINGLE_COLUMN_GRID,
+} from '@/types/pagination';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -150,6 +159,33 @@ export function MerchantOrdersDashboard({
         new Date(a.pickedUpAt || a.createdAt).getTime()
     );
   }, [orders, activeFilter, searchQuery]);
+
+  const listTopRef = React.useRef<HTMLDivElement | null>(null);
+  const {
+    items: paginatedOrders,
+    page,
+    rowsPerPage,
+    totalElements: filteredTotalElements,
+    totalPages,
+    setPage,
+    setRowsPerPage,
+  } = useClientPaginatedList(filteredOrders, {
+    filterKey: `${activeFilter}:${searchQuery.trim()}`,
+    defaultRowsPerPage: DEFAULT_ORDERS_PER_PAGE,
+    columns: SINGLE_COLUMN_GRID,
+    minRowsPerPage: MIN_ORDERS_PER_PAGE,
+    maxRowsPerPage: MAX_ORDERS_PER_PAGE,
+  });
+
+  const handleBottomPageChange = React.useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [setPage]
+  );
+
+  const showPaginationBars = !isLoading && !error && filteredTotalElements > 0;
 
   const handleOpenValidateDialog = React.useCallback((order: MerchantStoreOrderResponse) => {
     setDialogOrder(order);
@@ -430,8 +466,24 @@ export function MerchantOrdersDashboard({
       )}
 
       {!isLoading && !error && filteredOrders.length > 0 && (
-        <div className="space-y-4">
-          {filteredOrders.map((order) => (
+        <div ref={listTopRef} className="space-y-4 scroll-mt-4">
+          {showPaginationBars && (
+            <CatalogPaginationBar
+              page={page}
+              totalPages={totalPages}
+              totalElements={filteredTotalElements}
+              rowsPerPage={rowsPerPage}
+              columns={SINGLE_COLUMN_GRID}
+              rowsOptions={ORDERS_PER_PAGE_OPTIONS}
+              selectorLabel="Commandes / page :"
+              optionUnitLabel="commandes"
+              itemLabel="commandes"
+              onPageChange={setPage}
+              onRowsPerPageChange={setRowsPerPage}
+            />
+          )}
+
+          {paginatedOrders.map((order) => (
             <MerchantOrderCard
               key={`${order.orderReference}-${order.storeUid}`}
               order={order}
@@ -443,6 +495,22 @@ export function MerchantOrdersDashboard({
               onConfirmPickup={handleConfirmPickup}
             />
           ))}
+
+          {showPaginationBars && (
+            <CatalogPaginationBar
+              page={page}
+              totalPages={totalPages}
+              totalElements={filteredTotalElements}
+              rowsPerPage={rowsPerPage}
+              columns={SINGLE_COLUMN_GRID}
+              rowsOptions={ORDERS_PER_PAGE_OPTIONS}
+              selectorLabel="Commandes / page :"
+              optionUnitLabel="commandes"
+              itemLabel="commandes"
+              onPageChange={handleBottomPageChange}
+              onRowsPerPageChange={setRowsPerPage}
+            />
+          )}
         </div>
       )}
 

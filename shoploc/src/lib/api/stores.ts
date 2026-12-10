@@ -265,6 +265,32 @@ export async function getMyStores(serverToken?: string): Promise<StoreResponse[]
   return data;
 }
 
+export async function getMyStoresPage(params?: {
+  page?: number;
+  size?: number;
+  serverToken?: string;
+}): Promise<PageResponse<Store>> {
+  const queryParams = new URLSearchParams();
+  queryParams.set('page', String(params?.page ?? 0));
+  queryParams.set('size', String(params?.size ?? CATALOG_PAGE_SIZE));
+
+  const endpoint = getApiEndpoint(`/v1/stores/me/page?${queryParams.toString()}`);
+  const token = params?.serverToken || getAuthToken();
+
+  const res = await fetchWithTimeout(endpoint, {
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Impossible de récupérer vos commerces (HTTP ${res.status})`);
+  }
+
+  return (await res.json()) as PageResponse<Store>;
+}
+
 /**
  * Retrieves registered partner accounts from users-service.
  * Filters across name, company name, and email.
