@@ -98,6 +98,11 @@ export const ROUTES = {
     label: 'Mon Profil',
     icon: User,
   },
+  legal: {
+    path: '/mentions-legales',
+    label: 'Mentions légales & RGPD',
+    icon: ShieldCheck,
+  },
   profileDetail: (uid: string) => `/profile/${uid}`,
   adminDashboard: {
     path: '/admin',
