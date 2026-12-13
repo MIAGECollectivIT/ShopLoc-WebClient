@@ -167,7 +167,7 @@ export function HtmlCampaignEditor({
       .replaceAll('{{pointsBalance}}', '350')
       .replaceAll('{{unsubscribeUrl}}', '#desabonnement-exemple');
     if (!hasUnsub) {
-      rendered += `<div style="margin-top:28px;padding-top:14px;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#64748b;">Vous recevez cet e-mail car vous êtes inscrit aux communications ShopLoc. <a href="#desabonnement-exemple" style="color:#0284c7;text-decoration:underline;">Se désabonner en un clic</a></div>`;
+      rendered += `<div style="margin-top:28px;padding-top:14px;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#64748b;line-height:1.5;"><p style="margin:0 0 6px 0;">Vous recevez cet e-mail de la part de <strong>ShopLoc (Collectiv'IT)</strong> conformément à vos préférences de communication.</p><p style="margin:0 0 6px 0;"><a href="#desabonnement-exemple" style="color:#0284c7;text-decoration:underline;">Se désabonner en un clic</a> · <a href="/mentions-legales" style="color:#64748b;text-decoration:underline;">Mentions légales &amp; RGPD</a></p><p style="margin:0;font-size:11px;color:#94a3b8;">DPO : collectivitcontact@gmail.com</p></div>`;
     }
     return rendered;
   }, [value]);

@@ -47,8 +47,8 @@ export function EmailNotificationPreferencesCard({
 }: EmailNotificationPreferencesCardProps) {
   const [preferences, setPreferences] = React.useState<EmailNotificationPreferences>({
     stockAlertsEnabled: initialStockAlertsEnabled,
-    marketingEmailsEnabled: true,
-    inAppPromotionsEnabled: true,
+    marketingEmailsEnabled: false,
+    inAppPromotionsEnabled: false,
   });
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [savingKey, setSavingKey] = React.useState<keyof EmailNotificationPreferences | null>(null);
