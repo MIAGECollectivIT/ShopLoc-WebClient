@@ -934,7 +934,7 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
                   </div>
                 </CardContent>
 
-                {campaign.lastError && (
+                {campaign.status === 'FAILED' && campaign.lastError && (
                   <CardFooter className="pt-2">
                     <div className="flex w-full items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
                       <AlertCircle className="size-4 shrink-0" />
@@ -972,23 +972,36 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
             </p>
           ) : (
             <div className="space-y-2 max-h-80 overflow-y-auto">
-              {executions.map((ex) => (
-                <div
-                  key={ex.publicId}
-                  className="flex items-center justify-between gap-3 rounded-lg border p-3 text-xs"
-                >
-                  <div>
-                    <p className="font-medium text-foreground">{formatDate(ex.executedAt)}</p>
-                    <p className="text-muted-foreground">
-                      {ex.emailsSent} e-mail(s) · {ex.inAppSent} notif(s) in-app · {ex.failureCount}{' '}
-                      échec(s)
-                    </p>
+              {executions.map((ex) => {
+                const execBadge =
+                  ex.status === 'FAILED'
+                    ? { label: 'En erreur', variant: 'destructive' as const }
+                    : ex.status === 'PARTIAL'
+                      ? { label: 'Partielle', variant: 'outline' as const }
+                      : { label: 'Réussie', variant: 'secondary' as const };
+                return (
+                  <div key={ex.publicId} className="space-y-1.5 rounded-lg border p-3 text-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="font-medium text-foreground">{formatDate(ex.executedAt)}</p>
+                        <p className="text-muted-foreground">
+                          {ex.emailsSent} e-mail(s) · {ex.inAppSent} notif(s) in-app ·{' '}
+                          {ex.failureCount} échec(s)
+                        </p>
+                      </div>
+                      <Badge variant={execBadge.variant}>
+                        {execBadge.label} ({ex.recipientCount})
+                      </Badge>
+                    </div>
+                    {ex.errorMessage && (
+                      <p className="text-destructive flex items-center gap-1.5 pt-1">
+                        <AlertCircle className="size-3.5 shrink-0" />
+                        <span>{formatCampaignError(ex.errorMessage)}</span>
+                      </p>
+                    )}
                   </div>
-                  <Badge variant={ex.status === 'FAILED' ? 'destructive' : 'secondary'}>
-                    {ex.status} ({ex.recipientCount})
-                  </Badge>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </DialogContent>
