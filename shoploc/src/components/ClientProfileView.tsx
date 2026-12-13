@@ -10,6 +10,7 @@ import {
   getUserPointsBalance,
 } from '@/lib/api';
 import { ROUTES } from '@/config/routes';
+import { DPO_EMAIL, DPO_MAILTO } from '@/config/legal';
 import { formatPoints } from '@/lib/format';
 import { UUID_REGEX } from '@/lib/validation/store';
 import type { UserResponse } from '@/types/user';
@@ -752,6 +753,43 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
           </div>
         )}
       </div>
+
+      {/* Protection des données & Droits RGPD */}
+      <Card className="shadow-xs">
+        <CardHeader className="pb-3 border-b">
+          <CardTitle className="text-base sm:text-lg flex items-center gap-2">
+            <ShieldCheck className="size-5 text-primary" />
+            <span>Protection des données &amp; Droits RGPD</span>
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Exercez vos droits d'accès, de rectification, d'effacement, de limitation, d'opposition
+            ou de portabilité sur vos données personnelles.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="pt-4 space-y-3 text-sm text-muted-foreground">
+          <p className="leading-relaxed">
+            Pour toute demande relative à vos données personnelles, vous pouvez contacter notre
+            Délégué à la Protection des Données (DPO) à l'adresse{' '}
+            <a
+              href={DPO_MAILTO}
+              className="font-medium text-foreground underline hover:text-primary"
+            >
+              {DPO_EMAIL}
+            </a>
+            . Réponse sous 1 mois maximum (Art. 12.3 RGPD).
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <a href={DPO_MAILTO} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              <Mail className="size-4 mr-2" />
+              Contacter le DPO
+            </a>
+            <a href={ROUTES.legal.path} className="text-xs text-primary hover:underline">
+              Consulter les mentions légales &amp; politique RGPD
+            </a>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Modal d'explication des avantages et privilèges VFP */}
       {isBenefitsModalOpen && (
