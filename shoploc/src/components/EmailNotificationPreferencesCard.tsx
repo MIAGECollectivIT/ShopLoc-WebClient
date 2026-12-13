@@ -17,6 +17,18 @@ interface NotificationPreferenceDefinition {
  */
 const EMAIL_NOTIFICATION_PREFERENCES: NotificationPreferenceDefinition[] = [
   {
+    key: 'marketingEmailsEnabled',
+    title: 'Newsletters, offres & enquêtes par e-mail',
+    description:
+      'Recevoir les campagnes promotionnelles, enquêtes de satisfaction et offres personnalisées par e-mail.',
+  },
+  {
+    key: 'inAppPromotionsEnabled',
+    title: "Notifications promotionnelles dans l'application",
+    description:
+      'Afficher les alertes de promotions, réactivation et avantages VFP dans la cloche de notifications.',
+  },
+  {
     key: 'stockAlertsEnabled',
     title: 'Alertes de stock critique et rupture',
     description:
@@ -35,6 +47,8 @@ export function EmailNotificationPreferencesCard({
 }: EmailNotificationPreferencesCardProps) {
   const [preferences, setPreferences] = React.useState<EmailNotificationPreferences>({
     stockAlertsEnabled: initialStockAlertsEnabled,
+    marketingEmailsEnabled: true,
+    inAppPromotionsEnabled: true,
   });
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [savingKey, setSavingKey] = React.useState<keyof EmailNotificationPreferences | null>(null);

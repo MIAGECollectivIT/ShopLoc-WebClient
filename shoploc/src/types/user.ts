@@ -37,6 +37,8 @@ export interface UserResponse {
 
 export interface EmailNotificationPreferences {
   stockAlertsEnabled: boolean;
+  marketingEmailsEnabled: boolean;
+  inAppPromotionsEnabled: boolean;
 }
 
 export interface AdminUserUpdateRequest {

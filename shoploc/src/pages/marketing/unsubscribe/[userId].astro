@@ -1,0 +1,23 @@
+---
+export const prerender = false;
+
+import Layout from '../../../layouts/Layout.astro';
+import PageContainer from '../../../components/PageContainer.astro';
+import { MarketingUnsubscribeView } from '../../../components/MarketingUnsubscribeView';
+import { BellOff } from 'lucide-react';
+
+const { userId } = Astro.params;
+---
+
+<Layout
+  title="Désabonnement des communications - ShopLoc"
+  description="Gestion du désabonnement en un clic aux newsletters et campagnes promotionnelles ShopLoc."
+>
+  <PageContainer
+    title="Désabonnement"
+    description="Préférences de communication e-mail ShopLoc."
+    icon={BellOff}
+  >
+    <MarketingUnsubscribeView userId={userId} client:load />
+  </PageContainer>
+</Layout>
