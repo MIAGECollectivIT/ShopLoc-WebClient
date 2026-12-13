@@ -36,6 +36,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -63,6 +64,7 @@ import {
   AlertCircle,
   CalendarClock,
   CheckCircle2,
+  Copy,
   History,
   Loader2,
   Mail,
@@ -195,10 +197,62 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
   const [isEstimating, setIsEstimating] = React.useState<boolean>(false);
 
   // Action & execution history state
+  const [statusFilter, setStatusFilter] = React.useState<'ALL' | CampaignStatus>('ALL');
+  const [confirmSendNowOpen, setConfirmSendNowOpen] = React.useState<boolean>(false);
+  const [pendingSubmitPayload, setPendingSubmitPayload] = React.useState<ReturnType<
+    typeof createCampaignSchema.parse
+  > | null>(null);
+  const [confirmExistingSend, setConfirmExistingSend] = React.useState<PromotionalCampaign | null>(
+    null
+  );
   const [busyCampaignId, setBusyCampaignId] = React.useState<string | null>(null);
   const [historyCampaign, setHistoryCampaign] = React.useState<PromotionalCampaign | null>(null);
   const [executions, setExecutions] = React.useState<CampaignExecution[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = React.useState<boolean>(false);
+
+  const filteredCampaigns = React.useMemo(() => {
+    if (statusFilter === 'ALL') return campaigns;
+    return campaigns.filter((c) => c.status === statusFilter);
+  }, [campaigns, statusFilter]);
+
+  const formatSegmentDetail = React.useCallback(
+    (campaign: PromotionalCampaign) => {
+      const base = SEGMENT_LABELS[campaign.segmentType];
+      if (campaign.segmentType === 'STORE_CUSTOMERS' && campaign.targetStoreUid) {
+        const storeName = stores.find((s) => s.uid === campaign.targetStoreUid)?.name;
+        return storeName ? `${base} (${storeName})` : base;
+      }
+      if (campaign.segmentType === 'INACTIVE_USERS' && campaign.inactiveDays) {
+        return `${base.replace('X', String(campaign.inactiveDays))}`;
+      }
+      if (campaign.segmentType === 'NEAR_VFP' && campaign.nearVfpMinPurchases) {
+        return `${base} (≥ ${campaign.nearVfpMinPurchases} achats)`;
+      }
+      return base;
+    },
+    [stores]
+  );
+
+  const handleDuplicateCampaign = React.useCallback((campaign: PromotionalCampaign) => {
+    setTitle(`Copie de ${campaign.title}`);
+    setSubject(campaign.subject);
+    setHtmlContent(campaign.htmlContent);
+    setCategory(campaign.category);
+    setChannel(campaign.channel);
+    setSegmentType(campaign.segmentType);
+    setTargetStoreUid(campaign.targetStoreUid ?? '');
+    setInactiveDays(campaign.inactiveDays ? String(campaign.inactiveDays) : '30');
+    setNearVfpMinPurchases(
+      campaign.nearVfpMinPurchases ? String(campaign.nearVfpMinPurchases) : '3'
+    );
+    setRecurrenceType(campaign.recurrenceType);
+    setSendNow(false);
+    setScheduledAt('');
+    setFieldErrors({});
+    setSubmitError(null);
+    setShowBuilder(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   const showToast = React.useCallback((msg: string) => {
     setToastMessage(msg);
@@ -318,29 +372,39 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
       return;
     }
 
+    if (parsed.data.sendNow) {
+      setPendingSubmitPayload(parsed.data);
+      setConfirmSendNowOpen(true);
+      return;
+    }
+
+    await executeCreateCampaign(parsed.data);
+  };
+
+  const executeCreateCampaign = async (data: ReturnType<typeof createCampaignSchema.parse>) => {
     setIsSubmitting(true);
+    setConfirmSendNowOpen(false);
     try {
       const created = await createCampaign({
-        title: parsed.data.title,
-        subject: parsed.data.subject,
-        htmlContent: parsed.data.htmlContent,
-        category: parsed.data.category,
-        channel: parsed.data.channel,
-        segmentType: parsed.data.segmentType,
-        targetStoreUid: parsed.data.targetStoreUid ?? null,
-        inactiveDays: parsed.data.inactiveDays ?? null,
-        nearVfpMinPurchases: parsed.data.nearVfpMinPurchases ?? null,
-        recurrenceType: parsed.data.recurrenceType,
-        scheduledAt: parsed.data.scheduledAt
-          ? new Date(parsed.data.scheduledAt).toISOString()
-          : null,
-        sendNow: parsed.data.sendNow,
+        title: data.title,
+        subject: data.subject,
+        htmlContent: data.htmlContent,
+        category: data.category,
+        channel: data.channel,
+        segmentType: data.segmentType,
+        targetStoreUid: data.targetStoreUid ?? null,
+        inactiveDays: data.inactiveDays ?? null,
+        nearVfpMinPurchases: data.nearVfpMinPurchases ?? null,
+        recurrenceType: data.recurrenceType,
+        scheduledAt: data.scheduledAt ? new Date(data.scheduledAt).toISOString() : null,
+        sendNow: data.sendNow,
       });
       setCampaigns((prev) => [created, ...prev]);
       resetForm();
+      setPendingSubmitPayload(null);
       setShowBuilder(false);
       showToast(
-        parsed.data.sendNow
+        data.sendNow
           ? `Campagne "${created.title}" envoyée à ${created.lastRecipientCount} destinataire(s).`
           : `Campagne "${created.title}" programmée avec succès.`
       );
@@ -694,6 +758,7 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
                 <HtmlCampaignEditor
                   value={htmlContent}
                   onChange={setHtmlContent}
+                  emailSubject={subject}
                   disabled={isSubmitting}
                   error={fieldErrors.htmlContent}
                 />
@@ -791,29 +856,62 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
         </Card>
       )}
 
+      {/* Status Filter Pills */}
+      {campaigns.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { key: 'ALL', label: `Toutes (${campaigns.length})` },
+              { key: 'SCHEDULED', label: 'Programmées' },
+              { key: 'SENT', label: 'Envoyées' },
+              { key: 'PAUSED', label: 'Suspendues' },
+              { key: 'FAILED', label: 'En erreur' },
+            ] as const
+          ).map((tab) => (
+            <Button
+              key={tab.key}
+              type="button"
+              size="sm"
+              variant={statusFilter === tab.key ? 'secondary' : 'ghost'}
+              onClick={() => setStatusFilter(tab.key)}
+              className="h-8 text-xs"
+            >
+              {tab.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
       {/* Campaign History List (SLE-348) */}
-      {campaigns.length === 0 ? (
+      {filteredCampaigns.length === 0 ? (
         <Empty className="border rounded-xl py-12">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Megaphone className="size-6" />
             </EmptyMedia>
-            <EmptyTitle>Aucune campagne promotionnelle</EmptyTitle>
+            <EmptyTitle>
+              {campaigns.length === 0
+                ? 'Aucune campagne promotionnelle'
+                : 'Aucune campagne pour ce statut'}
+            </EmptyTitle>
             <EmptyDescription>
-              Créez votre première campagne HTML ciblée (promo, réactivation, enquête de
-              satisfaction) pour engager vos utilisateurs.
+              {campaigns.length === 0
+                ? 'Créez votre première campagne HTML ciblée (promo, réactivation, enquête de satisfaction) pour engager vos utilisateurs.'
+                : 'Modifiez le filtre ci-dessus ou créez une nouvelle campagne.'}
             </EmptyDescription>
           </EmptyHeader>
-          <EmptyContent>
-            <Button type="button" onClick={() => setShowBuilder(true)} className="gap-1.5">
-              <Plus className="size-4" />
-              Créer une campagne
-            </Button>
-          </EmptyContent>
+          {campaigns.length === 0 && (
+            <EmptyContent>
+              <Button type="button" onClick={() => setShowBuilder(true)} className="gap-1.5">
+                <Plus className="size-4" />
+                Créer une campagne
+              </Button>
+            </EmptyContent>
+          )}
         </Empty>
       ) : (
         <div className="space-y-4">
-          {campaigns.map((campaign) => {
+          {filteredCampaigns.map((campaign) => {
             const statusInfo = STATUS_BADGE_MAP[campaign.status] ?? {
               label: campaign.status,
               variant: 'outline' as const,
@@ -828,6 +926,9 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
                       <div className="flex items-center gap-2 flex-wrap">
                         <CardTitle className="text-base">{campaign.title}</CardTitle>
                         <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+                        <Badge variant="outline" className="text-[11px]">
+                          {CATEGORY_LABELS[campaign.category]}
+                        </Badge>
                         {campaign.recurrenceType !== 'NONE' && (
                           <Badge variant="outline" className="text-[11px]">
                             {RECURRENCE_LABELS[campaign.recurrenceType]}
@@ -838,6 +939,16 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDuplicateCampaign(campaign)}
+                      >
+                        <Copy className="size-3.5 mr-1" />
+                        Dupliquer
+                      </Button>
+
                       <Button
                         type="button"
                         variant="outline"
@@ -854,7 +965,7 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
                           variant="outline"
                           size="sm"
                           disabled={isBusy}
-                          onClick={() => void handleCampaignAction(campaign.publicId, 'send-now')}
+                          onClick={() => setConfirmExistingSend(campaign)}
                         >
                           <Send className="size-3.5 mr-1" />
                           Envoyer
@@ -908,7 +1019,7 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
                   <div className="rounded-lg bg-muted/40 p-2.5">
                     <span className="text-muted-foreground block">Segment</span>
                     <span className="font-medium text-foreground">
-                      {SEGMENT_LABELS[campaign.segmentType]}
+                      {formatSegmentDetail(campaign)}
                     </span>
                   </div>
                   <div className="rounded-lg bg-muted/40 p-2.5">
@@ -1004,6 +1115,102 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
               })}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Immediate Broadcast Dialog */}
+      <Dialog open={confirmSendNowOpen} onOpenChange={setConfirmSendNowOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirmer l&apos;envoi immédiat</DialogTitle>
+            <DialogDescription>
+              Cette action va diffuser immédiatement la campagne auprès des clients éligibles.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-1">
+            <p>
+              <span className="text-muted-foreground">Campagne :</span>{' '}
+              <span className="font-semibold">{pendingSubmitPayload?.title}</span>
+            </p>
+            <p>
+              <span className="text-muted-foreground">Segment :</span>{' '}
+              <span className="font-medium">
+                {pendingSubmitPayload ? SEGMENT_LABELS[pendingSubmitPayload.segmentType] : ''}
+              </span>
+            </p>
+            <p>
+              <span className="text-muted-foreground">Canal :</span>{' '}
+              <span className="font-medium">
+                {pendingSubmitPayload ? CHANNEL_LABELS[pendingSubmitPayload.channel] : ''}
+              </span>
+            </p>
+            {estimatedRecipients !== null && (
+              <p>
+                <span className="text-muted-foreground">Destinataires estimés :</span>{' '}
+                <span className="font-semibold text-foreground">{estimatedRecipients}</span>
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSubmitting}
+              onClick={() => setConfirmSendNowOpen(false)}
+            >
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => {
+                if (pendingSubmitPayload) {
+                  void executeCreateCampaign(pendingSubmitPayload);
+                }
+              }}
+              className="gap-1.5"
+            >
+              <Send className="size-3.5" />
+              Confirmer l&apos;envoi
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Send Existing Campaign Dialog */}
+      <Dialog
+        open={Boolean(confirmExistingSend)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmExistingSend(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Déclencher l&apos;envoi maintenant ?</DialogTitle>
+            <DialogDescription>
+              La campagne « {confirmExistingSend?.title} » sera envoyée immédiatement au segment{' '}
+              {confirmExistingSend ? formatSegmentDetail(confirmExistingSend) : ''}.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmExistingSend(null)}>
+              Annuler
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (confirmExistingSend) {
+                  const id = confirmExistingSend.publicId;
+                  setConfirmExistingSend(null);
+                  void handleCampaignAction(id, 'send-now');
+                }
+              }}
+              className="gap-1.5"
+            >
+              <Send className="size-3.5" />
+              Envoyer maintenant
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

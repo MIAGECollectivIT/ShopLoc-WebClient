@@ -17,6 +17,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -182,6 +183,11 @@ export function NotificationBellDropdown() {
             </div>
           ) : (
             <div className="max-h-72 overflow-y-auto space-y-1 py-0.5">
+              {campaignNotifications.length > 0 && (
+                <p className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Offres &amp; communications
+                </p>
+              )}
               {campaignNotifications.slice(0, 8).map((cNotif) => (
                 <DropdownMenuItem
                   key={`camp-${cNotif.uid}`}
@@ -202,6 +208,14 @@ export function NotificationBellDropdown() {
                   </p>
                 </DropdownMenuItem>
               ))}
+              {notifications.length > 0 && campaignNotifications.length > 0 && (
+                <DropdownMenuSeparator />
+              )}
+              {notifications.length > 0 && (
+                <p className="px-2 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Retraits Click &amp; Collect
+                </p>
+              )}
               {notifications.slice(0, 10).map((notif) => {
                 const formattedDeadline = formatDateTimeFr(notif.pickupDeadline);
                 return (
@@ -266,6 +280,22 @@ export function NotificationBellDropdown() {
               dangerouslySetInnerHTML={{ __html: selectedCampaignNotif.htmlContent }}
             />
           )}
+          <DialogFooter className="flex items-center justify-between sm:justify-between pt-2">
+            <a
+              href={ROUTES.profile.path}
+              className="text-xs text-muted-foreground hover:text-foreground underline"
+            >
+              Gérer mes préférences de notifications
+            </a>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedCampaignNotif(null)}
+            >
+              Fermer
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

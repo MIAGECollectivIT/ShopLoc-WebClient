@@ -1,6 +1,16 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Bold,
@@ -10,7 +20,9 @@ import {
   Italic,
   Link2,
   List,
+  Monitor,
   MousePointerClick,
+  Smartphone,
   Sparkles,
   Type,
   Underline,
@@ -19,6 +31,7 @@ import {
 export interface HtmlCampaignEditorProps {
   value: string;
   onChange: (html: string) => void;
+  emailSubject?: string;
   disabled?: boolean;
   error?: string;
 }
@@ -83,10 +96,17 @@ const PLACEHOLDER_TOKENS = [
 export function HtmlCampaignEditor({
   value,
   onChange,
+  emailSubject,
   disabled = false,
   error,
 }: HtmlCampaignEditorProps) {
   const [mode, setMode] = React.useState<'visual' | 'html' | 'preview'>('visual');
+  const [previewDevice, setPreviewDevice] = React.useState<'desktop' | 'mobile'>('desktop');
+  const [linkDialogOpen, setLinkDialogOpen] = React.useState(false);
+  const [linkUrl, setLinkUrl] = React.useState('https://');
+  const [ctaDialogOpen, setCtaDialogOpen] = React.useState(false);
+  const [ctaLabel, setCtaLabel] = React.useState('Découvrir maintenant');
+  const [ctaUrl, setCtaUrl] = React.useState('http://localhost:3000/catalog');
   const visualRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -115,21 +135,23 @@ export function HtmlCampaignEditor({
     }
   };
 
-  const handleInsertLink = () => {
-    const url = window.prompt('URL du lien :', 'https://');
-    if (url && url.trim()) {
-      execFormat('createLink', url.trim());
+  const handleConfirmLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (linkUrl.trim()) {
+      execFormat('createLink', linkUrl.trim());
     }
+    setLinkDialogOpen(false);
+    setLinkUrl('https://');
   };
 
-  const handleInsertCta = () => {
-    const label = window.prompt('Texte du bouton :', 'Découvrir maintenant');
-    const url = window.prompt('URL du bouton :', 'http://localhost:4321/catalog');
-    if (label && url) {
+  const handleConfirmCta = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (ctaLabel.trim() && ctaUrl.trim()) {
       insertHtmlSnippet(
-        `<p style="margin:20px 0;"><a href="${url.trim()}" style="display:inline-block;background:#0ea5e9;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;">${label.trim()}</a></p>`
+        `<p style="margin:20px 0;"><a href="${ctaUrl.trim()}" style="display:inline-block;background:#0ea5e9;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;">${ctaLabel.trim()}</a></p>`
       );
     }
+    setCtaDialogOpen(false);
   };
 
   const previewHtml = React.useMemo(() => {
@@ -277,7 +299,7 @@ export function HtmlCampaignEditor({
                 variant="ghost"
                 size="sm"
                 disabled={disabled}
-                onClick={handleInsertLink}
+                onClick={() => setLinkDialogOpen(true)}
                 aria-label="Insérer un lien"
                 className="h-7 w-7 p-0"
               >
@@ -288,7 +310,7 @@ export function HtmlCampaignEditor({
                 variant="outline"
                 size="sm"
                 disabled={disabled}
-                onClick={handleInsertCta}
+                onClick={() => setCtaDialogOpen(true)}
                 className="h-7 text-xs gap-1 px-2 ml-1"
               >
                 <MousePointerClick className="size-3.5" />
@@ -325,24 +347,134 @@ export function HtmlCampaignEditor({
         </TabsContent>
 
         <TabsContent value="preview" className="mt-0">
-          <div className="rounded-xl border bg-slate-50 dark:bg-slate-900/50 p-4">
-            <div className="flex items-center justify-between mb-3">
-              <Badge variant="outline" className="text-[11px]">
-                Aperçu client (Alice Martin · C123456)
-              </Badge>
-              <span className="text-[11px] text-muted-foreground">
-                Lien de désabonnement légal inclus
-              </span>
+          <div className="rounded-xl border bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-[11px]">
+                  Aperçu client (Alice Martin · C123456)
+                </Badge>
+                <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                  Désabonnement légal inclus
+                </span>
+              </div>
+              <div className="inline-flex rounded-lg border bg-background p-0.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={previewDevice === 'desktop' ? 'secondary' : 'ghost'}
+                  onClick={() => setPreviewDevice('desktop')}
+                  aria-label="Aperçu ordinateur"
+                  className="h-7 px-2 text-xs gap-1"
+                >
+                  <Monitor className="size-3.5" />
+                  Desktop
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={previewDevice === 'mobile' ? 'secondary' : 'ghost'}
+                  onClick={() => setPreviewDevice('mobile')}
+                  aria-label="Aperçu mobile"
+                  className="h-7 px-2 text-xs gap-1"
+                >
+                  <Smartphone className="size-3.5" />
+                  Mobile
+                </Button>
+              </div>
             </div>
+
             <div
-              className="mx-auto max-w-[600px] rounded-xl border bg-white text-slate-900 p-6 shadow-sm"
-              dangerouslySetInnerHTML={{ __html: previewHtml }}
-            />
+              className={`mx-auto rounded-xl border bg-white text-slate-900 shadow-sm overflow-hidden transition-all ${
+                previewDevice === 'mobile' ? 'max-w-[375px]' : 'max-w-[600px]'
+              }`}
+            >
+              <div className="border-b bg-slate-50 px-5 py-3 text-xs space-y-0.5">
+                <p className="text-slate-500">
+                  De :{' '}
+                  <span className="font-medium text-slate-800">collectivitcontact@gmail.com</span>
+                </p>
+                <p className="text-slate-500">
+                  Objet :{' '}
+                  <span className="font-semibold text-slate-900">
+                    {emailSubject?.trim() || '(Aucun objet saisi)'}
+                  </span>
+                </p>
+              </div>
+              <div className="p-6" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+            </div>
           </div>
         </TabsContent>
       </Tabs>
 
       {error && <p className="text-destructive text-xs">{error}</p>}
+
+      <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Insérer un lien</DialogTitle>
+            <DialogDescription>
+              Saisissez l&apos;URL de destination pour le texte sélectionné.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleConfirmLink} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="editor-link-url">URL</Label>
+              <Input
+                id="editor-link-url"
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                placeholder="https://..."
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setLinkDialogOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit">Insérer</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={ctaDialogOpen} onOpenChange={setCtaDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Insérer un bouton d&apos;action (CTA)</DialogTitle>
+            <DialogDescription>
+              Ajoutez un bouton mis en avant dans le corps de votre campagne.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleConfirmCta} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="editor-cta-label">Texte du bouton</Label>
+              <Input
+                id="editor-cta-label"
+                value={ctaLabel}
+                onChange={(e) => setCtaLabel(e.target.value)}
+                placeholder="Découvrir les offres"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="editor-cta-url">URL de redirection</Label>
+              <Input
+                id="editor-cta-url"
+                value={ctaUrl}
+                onChange={(e) => setCtaUrl(e.target.value)}
+                placeholder="http://localhost:3000/catalog"
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setCtaDialogOpen(false)}>
+                Annuler
+              </Button>
+              <Button type="submit">Ajouter le bouton</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
