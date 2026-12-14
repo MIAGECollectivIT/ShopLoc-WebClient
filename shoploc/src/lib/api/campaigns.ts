@@ -24,6 +24,25 @@ async function parseError(res: Response, fallback: string): Promise<string> {
   );
 }
 
+async function postCampaignAction(
+  publicId: string,
+  action: 'send-now' | 'pause' | 'resume' | 'cancel',
+  fallbackMessage: string,
+  authToken?: string
+): Promise<PromotionalCampaign> {
+  const res = await fetchWithTimeout(
+    getUsersApiEndpoint(`/v1/admin/campaigns/${encodeURIComponent(publicId)}/${action}`),
+    {
+      method: 'POST',
+      headers: authHeaders(authToken),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(await parseError(res, fallbackMessage));
+  }
+  return (await res.json()) as PromotionalCampaign;
+}
+
 export async function listCampaigns(authToken?: string): Promise<PromotionalCampaign[]> {
   const res = await fetchWithTimeout(getUsersApiEndpoint('/v1/admin/campaigns'), {
     method: 'GET',
@@ -83,72 +102,20 @@ export async function createCampaign(
   return (await res.json()) as PromotionalCampaign;
 }
 
-export async function sendCampaignNow(
-  publicId: string,
-  authToken?: string
-): Promise<PromotionalCampaign> {
-  const res = await fetchWithTimeout(
-    getUsersApiEndpoint(`/v1/admin/campaigns/${encodeURIComponent(publicId)}/send-now`),
-    {
-      method: 'POST',
-      headers: authHeaders(authToken),
-    }
-  );
-  if (!res.ok) {
-    throw new Error(await parseError(res, "Impossible d'envoyer la campagne"));
-  }
-  return (await res.json()) as PromotionalCampaign;
+export function sendCampaignNow(publicId: string, authToken?: string) {
+  return postCampaignAction(publicId, 'send-now', "Impossible d'envoyer la campagne", authToken);
 }
 
-export async function pauseCampaign(
-  publicId: string,
-  authToken?: string
-): Promise<PromotionalCampaign> {
-  const res = await fetchWithTimeout(
-    getUsersApiEndpoint(`/v1/admin/campaigns/${encodeURIComponent(publicId)}/pause`),
-    {
-      method: 'POST',
-      headers: authHeaders(authToken),
-    }
-  );
-  if (!res.ok) {
-    throw new Error(await parseError(res, 'Impossible de suspendre la campagne'));
-  }
-  return (await res.json()) as PromotionalCampaign;
+export function pauseCampaign(publicId: string, authToken?: string) {
+  return postCampaignAction(publicId, 'pause', 'Impossible de suspendre la campagne', authToken);
 }
 
-export async function resumeCampaign(
-  publicId: string,
-  authToken?: string
-): Promise<PromotionalCampaign> {
-  const res = await fetchWithTimeout(
-    getUsersApiEndpoint(`/v1/admin/campaigns/${encodeURIComponent(publicId)}/resume`),
-    {
-      method: 'POST',
-      headers: authHeaders(authToken),
-    }
-  );
-  if (!res.ok) {
-    throw new Error(await parseError(res, 'Impossible de réactiver la campagne'));
-  }
-  return (await res.json()) as PromotionalCampaign;
+export function resumeCampaign(publicId: string, authToken?: string) {
+  return postCampaignAction(publicId, 'resume', 'Impossible de réactiver la campagne', authToken);
 }
 
-export async function cancelCampaign(
-  publicId: string,
-  authToken?: string
-): Promise<PromotionalCampaign> {
-  const res = await fetchWithTimeout(
-    getUsersApiEndpoint(`/v1/admin/campaigns/${encodeURIComponent(publicId)}/cancel`),
-    {
-      method: 'POST',
-      headers: authHeaders(authToken),
-    }
-  );
-  if (!res.ok) {
-    throw new Error(await parseError(res, "Impossible d'annuler la campagne"));
-  }
-  return (await res.json()) as PromotionalCampaign;
+export function cancelCampaign(publicId: string, authToken?: string) {
+  return postCampaignAction(publicId, 'cancel', "Impossible d'annuler la campagne", authToken);
 }
 
 export async function getUserCampaignNotifications(

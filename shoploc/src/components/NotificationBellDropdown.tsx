@@ -10,6 +10,7 @@ import {
   markPickupNotificationRead,
 } from '@/lib/api';
 import { formatDateTimeFr } from '@/lib/format';
+import { sanitizeCampaignHtml } from '@/lib/sanitizeHtml';
 import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -277,7 +278,9 @@ export function NotificationBellDropdown() {
           {selectedCampaignNotif?.htmlContent && (
             <div
               className="rounded-lg border bg-white text-slate-900 p-4 text-sm max-h-96 overflow-y-auto"
-              dangerouslySetInnerHTML={{ __html: selectedCampaignNotif.htmlContent }}
+              dangerouslySetInnerHTML={{
+                __html: sanitizeCampaignHtml(selectedCampaignNotif.htmlContent),
+              }}
             />
           )}
           <DialogFooter className="flex items-center justify-between sm:justify-between pt-2">
