@@ -534,7 +534,6 @@ export function MerchantOrdersDashboard({
         open={isLookupDialogOpen}
         onOpenChange={setIsLookupDialogOpen}
         store={store}
-        onConfirmed={handleOrderPickedUp}
       />
     </section>
   );

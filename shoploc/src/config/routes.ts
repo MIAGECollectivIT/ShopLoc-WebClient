@@ -39,9 +39,16 @@ export const ROUTES = {
     label: 'Mes commerces',
     icon: Store,
   },
-  storeDetail: (uid: string) => `/stores/${uid}`,
-  storeOrders: (uid: string) => `/stores/${uid}?tab=orders`,
-  storeScan: (uid: string) => `/stores/${uid}/scan`,
+  storeDetail: (uid: string) => `/stores/${encodeURIComponent(uid)}`,
+  storeOrders: (uid: string) => `/stores/${encodeURIComponent(uid)}?tab=orders`,
+  storeScan: (uid: string, code?: string) =>
+    code
+      ? `/stores/${encodeURIComponent(uid)}/scan?code=${encodeURIComponent(code)}`
+      : `/stores/${encodeURIComponent(uid)}/scan`,
+  storePickup: (uid: string, code?: string) =>
+    code
+      ? `/stores/${encodeURIComponent(uid)}/pickup?code=${encodeURIComponent(code)}`
+      : `/stores/${encodeURIComponent(uid)}/pickup`,
   createStore: {
     path: '/stores/new',
     label: 'Ajouter un établissement',

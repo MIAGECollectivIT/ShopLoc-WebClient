@@ -9,6 +9,7 @@ import { buttonVariants } from '../../../components/ui/button';
 import { MerchantLoyaltyScanner } from '../../../components/MerchantLoyaltyScanner';
 
 const { id } = Astro.params;
+const initialCode = Astro.url.searchParams.get('code')?.trim() ?? '';
 const store = id ? await getStoreById(id).catch(() => null) : null;
 ---
 
@@ -31,7 +32,12 @@ const store = id ? await getStoreById(id).catch(() => null) : null;
 
     {store && (
       <div class="space-y-6">
-        <MerchantLoyaltyScanner client:only="react" storeUid={store.uid} storeName={store.name} />
+        <MerchantLoyaltyScanner
+          client:only="react"
+          storeUid={store.uid}
+          storeName={store.name}
+          initialCode={initialCode || undefined}
+        />
       </div>
     )}
 
