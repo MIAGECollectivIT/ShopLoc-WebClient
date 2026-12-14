@@ -24,18 +24,22 @@ export function StoreOpenStatusBadge({
   onlyWhenOpen = false,
   className = '',
 }: StoreOpenStatusBadgeProps) {
+  const REFRESH_INTERVAL_MS = 30_000;
+
   const [expanded, setExpanded] = React.useState(false);
   const [status, setStatus] = React.useState(() =>
     computeStoreOpenStatus(openingHours, absenceStartDate, absenceEndDate, absences)
   );
 
   React.useEffect(() => {
-    setStatus(computeStoreOpenStatus(openingHours, absenceStartDate, absenceEndDate, absences));
-  }, [openingHours, absenceStartDate, absenceEndDate, absences]);
+    const updateStatus = () => {
+      setStatus(computeStoreOpenStatus(openingHours, absenceStartDate, absenceEndDate, absences));
+    };
 
-  if (onlyWhenOpen && status.badgeVariant !== 'open') {
-    return null;
-  }
+    updateStatus();
+    const intervalId = window.setInterval(updateStatus, REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(intervalId);
+  }, [openingHours, absenceStartDate, absenceEndDate, absences]);
 
   const schedule = React.useMemo(() => {
     return openingHours ? parseOpeningHours(openingHours) : [];
@@ -62,6 +66,10 @@ export function StoreOpenStatusBadge({
     }
     return null;
   }, [status.isAbsent, absences, absenceStartDate, absenceEndDate, absenceReason]);
+
+  if (onlyWhenOpen && status.badgeVariant !== 'open') {
+    return null;
+  }
 
   const currentDayIndex = new Date().getDay();
   const currentDayName = DAYS_ORDER.find((d) => d.dayIndex === currentDayIndex)?.day;
