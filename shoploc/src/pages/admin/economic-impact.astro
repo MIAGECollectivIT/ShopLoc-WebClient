@@ -1,0 +1,25 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import PageContainer from '../../components/PageContainer.astro';
+import { AdminNavHeader } from '../../components/AdminNavHeader';
+import { AdminEconomicImpactDashboard } from '../../components/AdminEconomicImpactDashboard';
+import { TrendingUp } from 'lucide-react';
+---
+
+<Layout
+  title="Impact Économique - Administration ShopLoc"
+  description="Tableau de bord d'impact économique territorial, ROI de la collectivité, avantages mobilité et dynamique VFP."
+>
+  <PageContainer
+    title="Impact Économique Territorial"
+    description="Évaluez le ROI de la collectivité, la corrélation entre avantages mobilité et chiffre d'affaires, et la dynamique VFP."
+    icon={TrendingUp}
+  >
+    <div class="space-y-6">
+      <AdminNavHeader client:load activeNav="economic-impact" />
+      <AdminEconomicImpactDashboard client:load />
+    </div>
+  </PageContainer>
+</Layout>

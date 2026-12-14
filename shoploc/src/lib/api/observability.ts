@@ -1,8 +1,11 @@
 import type {
+  AdminDecisionSupportResponse,
+  AdminEconomicImpactResponse,
   BenchmarkPeriod,
   ProfitabilityPeriod,
   StoreBenchmarkResponse,
   StoreProfitabilityResponse,
+  VfpStatusFilter,
 } from '@/types/observability';
 import { fetchWithTimeout, getApiEndpoint } from './core';
 
@@ -80,4 +83,80 @@ export async function getStoreProfitability(
   }
 
   return (await response.json()) as StoreProfitabilityResponse;
+}
+
+export interface AdminEconomicImpactParams {
+  from?: string;
+  to?: string;
+  category?: string;
+  vfpStatus?: VfpStatusFilter;
+}
+
+export async function getAdminEconomicImpact(
+  filters: AdminEconomicImpactParams = {}
+): Promise<AdminEconomicImpactResponse> {
+  const params = new URLSearchParams();
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.category) params.set('category', filters.category);
+  if (filters.vfpStatus) params.set('vfpStatus', filters.vfpStatus);
+
+  const query = params.toString();
+  const endpoint = getApiEndpoint(
+    `/v1/observability/admin/economic-impact${query ? `?${query}` : ''}`
+  );
+  const response = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `Impossible de charger le tableau de bord d'impact économique (${response.status}).`;
+    try {
+      const payload = (await response.json()) as { message?: string };
+      if (payload?.message) errorMessage = payload.message;
+    } catch {
+      // keep default message
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as AdminEconomicImpactResponse;
+}
+
+export interface AdminDecisionSupportParams {
+  from?: string;
+  to?: string;
+  category?: string;
+}
+
+export async function getAdminDecisionSupport(
+  filters: AdminDecisionSupportParams = {}
+): Promise<AdminDecisionSupportResponse> {
+  const params = new URLSearchParams();
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.category) params.set('category', filters.category);
+
+  const query = params.toString();
+  const endpoint = getApiEndpoint(
+    `/v1/observability/admin/decision-support${query ? `?${query}` : ''}`
+  );
+  const response = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `Impossible de charger le tableau de bord d'aide à la décision (${response.status}).`;
+    try {
+      const payload = (await response.json()) as { message?: string };
+      if (payload?.message) errorMessage = payload.message;
+    } catch {
+      // keep default message
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as AdminDecisionSupportResponse;
 }

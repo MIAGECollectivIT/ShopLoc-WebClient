@@ -13,6 +13,8 @@ import {
   ShieldCheck,
   Settings,
   Megaphone,
+  TrendingUp,
+  BarChart3,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { LucideProps } from 'lucide-react';
@@ -131,6 +133,16 @@ export const ROUTES = {
     path: '/admin/campaigns',
     label: 'Campagnes Promotionnelles',
     icon: Megaphone,
+  },
+  adminEconomicImpact: {
+    path: '/admin/economic-impact',
+    label: 'Impact Économique',
+    icon: TrendingUp,
+  },
+  adminDecisionSupport: {
+    path: '/admin/decision-support',
+    label: 'Aide à la Décision',
+    icon: BarChart3,
   },
 } as const;
 
