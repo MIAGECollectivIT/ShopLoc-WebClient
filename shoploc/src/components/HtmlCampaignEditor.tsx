@@ -112,9 +112,15 @@ export function HtmlCampaignEditor({
 
   React.useEffect(() => {
     if (mode === 'visual' && visualRef.current && visualRef.current.innerHTML !== value) {
-      visualRef.current.innerHTML = value;
+      const safeHtml = sanitizeCampaignHtml(value);
+      if (visualRef.current.innerHTML !== safeHtml) {
+        visualRef.current.innerHTML = safeHtml;
+      }
+      if (safeHtml !== value) {
+        onChange(safeHtml);
+      }
     }
-  }, [mode, value]);
+  }, [mode, value, onChange]);
 
   const execFormat = (command: string, arg?: string) => {
     if (disabled) return;
