@@ -25,8 +25,8 @@ import { cn } from 'cn';
 export interface MerchantLoyaltyScannerProps {
   storeUid: string;
   storeName?: string;
+  initialCode?: string;
   className?: string;
-  embedded?: boolean;
 }
 
 type CashierStep =
@@ -43,8 +43,8 @@ type CashierStep =
 export function MerchantLoyaltyScanner({
   storeUid,
   storeName,
+  initialCode,
   className,
-  embedded = false,
 }: MerchantLoyaltyScannerProps) {
   const [activeTab, setActiveTab] = React.useState<'camera' | 'manual'>('camera');
   const [identifiedCustomer, setIdentifiedCustomer] =
@@ -54,10 +54,11 @@ export function MerchantLoyaltyScanner({
   const [lastGiftReceipt, setLastGiftReceipt] =
     React.useState<PhysicalGiftRedemptionResponse | null>(null);
 
-  const [isLoading, setIsLoading] = React.useState(false);
+  const [isLoading, setIsLoading] = React.useState(Boolean(initialCode));
   const [apiError, setApiError] = React.useState<string | null>(null);
+  const initialLookupTriggeredRef = React.useRef(false);
 
-  const handleIdentifyCode = async (rawCode: string) => {
+  const handleIdentifyCode = React.useCallback(async (rawCode: string) => {
     const cleanCode = rawCode.trim().toUpperCase();
     if (!cleanCode) return;
 
@@ -77,7 +78,13 @@ export function MerchantLoyaltyScanner({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
+
+  React.useEffect(() => {
+    if (!initialCode || initialLookupTriggeredRef.current) return;
+    initialLookupTriggeredRef.current = true;
+    void handleIdentifyCode(initialCode);
+  }, [initialCode, handleIdentifyCode]);
 
   const handleStartCheckout = () => {
     setCashierStep('checkout');
@@ -186,65 +193,17 @@ export function MerchantLoyaltyScanner({
 
       {/* STEP 1: Scan controls and camera / manual input */}
       {cashierStep === 'scan' &&
-        (embedded ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-border pb-3">
-              <Button
-                type="button"
-                variant={activeTab === 'camera' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => {
-                  setActiveTab('camera');
-                  setApiError(null);
-                }}
-                disabled={isLoading}
-                className="flex-1 gap-1.5 cursor-pointer"
-              >
-                <QrCode className="size-4" />
-                <span>Scanner QR code</span>
-              </Button>
-              <Button
-                type="button"
-                variant={activeTab === 'manual' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => {
-                  setActiveTab('manual');
-                  setApiError(null);
-                }}
-                disabled={isLoading}
-                className="flex-1 gap-1.5 cursor-pointer"
-              >
-                <Keyboard className="size-4" />
-                <span>Saisie manuelle</span>
-              </Button>
-            </div>
-
-            {apiError && (
-              <div
-                className="p-2.5 rounded-lg bg-destructive/10 text-destructive text-xs flex items-center gap-2"
-                role="alert"
-              >
-                <AlertCircle className="size-4 shrink-0" />
-                <span>{apiError}</span>
-              </div>
-            )}
-
-            {activeTab === 'camera' ? (
-              <React.Suspense fallback={<Skeleton className="h-48 w-full" />}>
-                <ClientCameraScanner
-                  onScanSuccess={handleIdentifyCode}
-                  isProcessing={isLoading}
-                  className="w-full"
-                />
-              </React.Suspense>
-            ) : (
-              <ManualClientCodeForm
-                onSubmitCode={handleIdentifyCode}
-                isLoading={isLoading}
-                className="w-full"
-              />
-            )}
-          </div>
+        (isLoading && initialCode && !apiError ? (
+          <Card className="w-full border-border bg-card shadow-md">
+            <CardHeader className="space-y-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-7 w-64" />
+              <Skeleton className="h-4 w-80" />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Skeleton className="h-32 w-full rounded-xl" />
+            </CardContent>
+          </Card>
         ) : (
           <Card className="w-full border-border bg-card shadow-md">
             <CardHeader className="text-center pb-4">

@@ -128,8 +128,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  // 2. Protect store cashier scanner route (MERCHANT / ADMIN)
-  if (/^\/stores\/[^/]+\/scan(?:\/|$)/.test(pathname)) {
+  // 2. Protect store cashier scanner & pickup routes (MERCHANT / ADMIN)
+  if (/^\/stores\/[^/]+\/(?:scan|pickup)(?:\/|$)/.test(pathname)) {
     if (!context.locals.user) {
       return context.redirect('/login');
     }

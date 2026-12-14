@@ -42,6 +42,7 @@ export const ROUTES = {
   storeDetail: (uid: string) => `/stores/${uid}`,
   storeOrders: (uid: string) => `/stores/${uid}?tab=orders`,
   storeScan: (uid: string) => `/stores/${uid}/scan`,
+  storePickup: (uid: string) => `/stores/${uid}/pickup`,
   createStore: {
     path: '/stores/new',
     label: 'Ajouter un établissement',
