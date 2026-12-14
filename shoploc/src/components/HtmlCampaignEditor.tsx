@@ -136,10 +136,26 @@ export function HtmlCampaignEditor({
     }
   };
 
+  const escapeHtml = (str: string) =>
+    str
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+
+  const isSafeHttpUrl = (url: string) => {
+    const trimmed = url.trim().toLowerCase();
+    return (
+      trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')
+    );
+  };
+
   const handleConfirmLink = (e: React.FormEvent) => {
     e.preventDefault();
-    if (linkUrl.trim()) {
-      execFormat('createLink', linkUrl.trim());
+    const cleaned = linkUrl.trim();
+    if (cleaned && isSafeHttpUrl(cleaned)) {
+      execFormat('createLink', cleaned);
     }
     setLinkDialogOpen(false);
     setLinkUrl('https://');
@@ -147,9 +163,11 @@ export function HtmlCampaignEditor({
 
   const handleConfirmCta = (e: React.FormEvent) => {
     e.preventDefault();
-    if (ctaLabel.trim() && ctaUrl.trim()) {
+    const cleanedLabel = ctaLabel.trim();
+    const cleanedUrl = ctaUrl.trim();
+    if (cleanedLabel && cleanedUrl && isSafeHttpUrl(cleanedUrl)) {
       insertHtmlSnippet(
-        `<p style="margin:20px 0;"><a href="${ctaUrl.trim()}" style="display:inline-block;background:#0ea5e9;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;">${ctaLabel.trim()}</a></p>`
+        `<p style="margin:20px 0;"><a href="${escapeHtml(cleanedUrl)}" style="display:inline-block;background:#0ea5e9;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600;">${escapeHtml(cleanedLabel)}</a></p>`
       );
     }
     setCtaDialogOpen(false);

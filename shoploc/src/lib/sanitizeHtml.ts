@@ -1,8 +1,33 @@
-const FORBIDDEN_TAGS = ['script', 'iframe', 'object', 'embed', 'form', 'style', 'link', 'meta'];
+const FORBIDDEN_TAGS = [
+  'script',
+  'iframe',
+  'object',
+  'embed',
+  'form',
+  'style',
+  'link',
+  'meta',
+  'base',
+  'svg',
+  'math',
+];
+
+const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'xlink:href']);
+
+function isAllowedUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim().toLowerCase();
+  return (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('mailto:') ||
+    trimmed.startsWith('#') ||
+    trimmed.startsWith('/')
+  );
+}
 
 /**
  * Sanitizes HTML strings before rendering via dangerouslySetInnerHTML by stripping
- * dangerous tags, inline event handlers (on*), and javascript:/data: URLs.
+ * dangerous tags, inline event handlers (on*), and non-allowlisted URL protocols.
  */
 export function sanitizeCampaignHtml(rawHtml: string): string {
   if (!rawHtml) return '';
@@ -23,15 +48,11 @@ export function sanitizeCampaignHtml(rawHtml: string): string {
   for (const el of Array.from(doc.body.querySelectorAll('*'))) {
     for (const attr of Array.from(el.attributes)) {
       const name = attr.name.toLowerCase();
-      const val = attr.value.trim().toLowerCase();
       if (name.startsWith('on')) {
         el.removeAttribute(attr.name);
         continue;
       }
-      if (
-        (name === 'href' || name === 'src') &&
-        (val.startsWith('javascript:') || val.startsWith('data:'))
-      ) {
+      if (URL_ATTRIBUTES.has(name) && !isAllowedUrl(attr.value)) {
         el.removeAttribute(attr.name);
       }
     }
