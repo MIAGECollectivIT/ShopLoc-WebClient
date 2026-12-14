@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { ProductImage } from '@/components/ProductImage';
 import { CatalogItemCard, CatalogStockBadge } from '@/components/CatalogItemCard';
 import {
@@ -14,16 +15,7 @@ import { getGlobalProductsPage, getStoreOffers } from '@/lib/api';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { type GlobalCatalogProduct, getStockStatus } from '@/types/product';
 import type { StoreOffer } from '@/types/offer';
-import {
-  ShoppingBag,
-  Search,
-  Package,
-  AlertCircle,
-  Plus,
-  Minus,
-  Check,
-  RefreshCw,
-} from 'lucide-react';
+import { ShoppingBag, Search, Package, Plus, Minus, Check } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
 import type { CartItem } from '@/types/cart';
 import { CART_STORAGE_KEY } from '@/lib/cart';
@@ -56,6 +48,13 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
 
   // Visual feedback for freshly added product
   const [justAddedUid, setJustAddedUid] = React.useState<string | null>(null);
+  const justAddedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+    };
+  }, []);
 
   // Debounce search input by 300ms
   React.useEffect(() => {
@@ -169,7 +168,8 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
 
     if (res.success) {
       setJustAddedUid(product.uid);
-      setTimeout(() => setJustAddedUid(null), 1200);
+      if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+      justAddedTimerRef.current = setTimeout(() => setJustAddedUid(null), 1200);
       setQuantities((prev) => ({ ...prev, [product.uid]: 1 }));
       toast.success(`${res.quantityAdded ?? qty} × "${product.name}" ajouté au panier !`, {
         action: { label: 'Voir le panier', href: ROUTES.cart.path },
@@ -275,14 +275,7 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-            <AlertCircle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button type="button" variant="outline" size="sm" onClick={retry} className="gap-1.5">
-              <RefreshCw className="size-3.5" />
-              <span>Réessayer</span>
-            </Button>
-          </div>
+          <LoadErrorState title="Impossible de charger les produits" onRetry={retry} />
         ) : products.length === 0 && !hasActiveFilters ? (
           <div className="p-12 text-center bg-card border border-border rounded-xl space-y-3">
             <Package className="size-10 text-muted-foreground mx-auto stroke-1" />

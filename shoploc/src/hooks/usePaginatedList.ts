@@ -8,6 +8,7 @@ import {
   type PageResponse,
 } from '@/types/pagination';
 import { toast } from '@/lib/toast';
+import { getErrorMessage } from '@/lib/errors';
 
 const PREFETCH_CACHE_TTL_MS = 60_000;
 const PREFETCH_CACHE_MAX_ENTRIES = 20;
@@ -216,8 +217,7 @@ export function usePaginatedList<T>({
         if (generationRef.current !== activeGeneration) {
           return;
         }
-        const message =
-          err instanceof Error ? err.message : 'Erreur lors du chargement des données.';
+        const message = getErrorMessage(err, 'Erreur lors du chargement des données.');
         setItems([]);
         setTotalElements(0);
         setTotalPages(0);
@@ -260,6 +260,14 @@ export function usePaginatedList<T>({
       if (canHydrateInitial && initialPage) {
         writeCachedPage(makeCacheKey(filterKey, pageSize, initialPage.page), initialPage);
         onPageLoadedRef.current?.(initialPage.content, initialPage.page);
+      } else if (ssrError) {
+        toast.error(ssrError, {
+          id: `paginated-load-error-${filterKey}`,
+          action: {
+            label: 'Réessayer',
+            onClick: () => void executeFetch(filterKey, page, pageSize, true),
+          },
+        });
       }
       return;
     }
@@ -273,6 +281,7 @@ export function usePaginatedList<T>({
     executeFetch,
     canHydrateInitial,
     initialPage,
+    ssrError,
     writeCachedPage,
   ]);
 

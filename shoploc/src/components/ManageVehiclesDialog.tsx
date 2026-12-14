@@ -21,6 +21,7 @@ import {
   normalizeLicensePlate,
   isValidFrenchLicensePlate,
 } from '@/lib/validation/licensePlate';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface ManageVehiclesDialogProps {
   open: boolean;
@@ -142,9 +143,7 @@ export function ManageVehiclesDialog({
       setInputError(null);
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : "Une erreur est survenue lors de l'enregistrement de la plaque."
+        getErrorMessage(err, "Une erreur est survenue lors de l'enregistrement de la plaque.")
       );
     } finally {
       setIsSubmitting(false);
@@ -164,9 +163,7 @@ export function ManageVehiclesDialog({
       setConfirmDeletePlate(null);
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Une erreur est survenue lors de la suppression de la plaque.'
+        getErrorMessage(err, 'Une erreur est survenue lors de la suppression de la plaque.')
       );
     } finally {
       setIsSubmitting(false);

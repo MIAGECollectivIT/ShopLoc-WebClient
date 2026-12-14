@@ -24,6 +24,7 @@ import {
   RotateCcw,
   Calendar,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface PaymentPreset {
   label: string;
@@ -184,9 +185,7 @@ export function PaymentSimulatorCard({
       setReceipt(response);
       onPaymentSuccess?.(response);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Erreur lors de la communication avec la banque'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la communication avec la banque'));
     } finally {
       setIsSubmitting(false);
     }

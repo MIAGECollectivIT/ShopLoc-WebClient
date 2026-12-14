@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { getGiftCartEligibility, getUserPointsBalance, getUserVfpStatus } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import type { UserVfpStatus } from '@/types/loyalty';
 
 export interface CustomerLoyaltyStatus {
@@ -52,6 +53,9 @@ export function useCustomerLoyaltyStatus(
       .catch(() => {
         if (isMounted) {
           setUserPoints(null);
+          toast.warning('Solde de points fidélité momentanément indisponible.', {
+            id: 'loyalty-status-load-error',
+          });
         }
       })
       .finally(() => {
@@ -73,6 +77,9 @@ export function useCustomerLoyaltyStatus(
           setAvailablePoints(null);
           setHeldPoints(0);
           setEligibleStoreUids([]);
+          toast.warning("Vérification d'éligibilité aux cadeaux momentanément indisponible.", {
+            id: 'loyalty-status-load-error',
+          });
         }
       });
 

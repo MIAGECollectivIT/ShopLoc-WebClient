@@ -5,6 +5,7 @@ import { adjustGiftStock } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import type { LoyaltyGift } from '@/types/gift';
 import { Minus, Plus, Loader2 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface GiftStockControlProps {
   gift: LoyaltyGift;
@@ -33,7 +34,7 @@ export function GiftStockControl({ gift, onStockUpdated, className = '' }: GiftS
       setInputValue(String(updated.stock));
       onStockUpdated?.(updated);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Erreur lors de la mise à jour du stock');
+      toast.error(getErrorMessage(err, 'Erreur lors de la mise à jour du stock'));
     } finally {
       setIsUpdating(false);
     }
@@ -55,7 +56,7 @@ export function GiftStockControl({ gift, onStockUpdated, className = '' }: GiftS
       setInputValue(String(updated.stock));
       onStockUpdated?.(updated);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Erreur lors de la mise à jour du stock');
+      toast.error(getErrorMessage(err, 'Erreur lors de la mise à jour du stock'));
       setInputValue(String(currentStock));
     } finally {
       setIsUpdating(false);

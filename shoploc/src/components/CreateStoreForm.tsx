@@ -404,12 +404,13 @@ function buildStorePatchPayload(values: CreateStoreFormData): StorePatchRequest 
   };
 }
 
-async function uploadStoreImageSafe(storeId: string, imageFile: File | null): Promise<void> {
-  if (!imageFile) return;
+async function uploadStoreImageSafe(storeId: string, imageFile: File | null): Promise<boolean> {
+  if (!imageFile) return true;
   try {
     await updateStoreImage(storeId, imageFile);
-  } catch (imgErr) {
-    console.warn("Échec du téléversement de l'image:", imgErr);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -502,13 +503,20 @@ export function StoreForm({
             // best-effort sync
           }
         }
-        await uploadStoreImageSafe(storeId, imageFile);
-        toast.success(
-          isReactivating
-            ? `Le commerce "${response.name}" a été réactivé avec succès.`
-            : `Le commerce "${response.name}" a été mis à jour avec succès.`,
-          { id: 'store-form-saved' }
-        );
+        const imageUploaded = await uploadStoreImageSafe(storeId, imageFile);
+        if (imageUploaded) {
+          toast.success(
+            isReactivating
+              ? `Le commerce "${response.name}" a été réactivé avec succès.`
+              : `Le commerce "${response.name}" a été mis à jour avec succès.`
+          );
+        } else {
+          toast.warning(
+            isReactivating
+              ? `Le commerce "${response.name}" a été réactivé, mais l'image n'a pas pu être téléversée.`
+              : `Le commerce "${response.name}" a été mis à jour, mais l'image n'a pas pu être téléversée.`
+          );
+        }
         onSuccess?.(response);
       } else {
         const payload = {
@@ -523,10 +531,17 @@ export function StoreForm({
         };
 
         const response = await createStore(payload);
-        await uploadStoreImageSafe(response.uid || String(response.id), imageFile);
-        toast.success(`Le commerce "${response.name}" a été créé avec succès.`, {
-          id: 'store-form-saved',
-        });
+        const imageUploaded = await uploadStoreImageSafe(
+          response.uid || String(response.id),
+          imageFile
+        );
+        if (imageUploaded) {
+          toast.success(`Le commerce "${response.name}" a été créé avec succès.`);
+        } else {
+          toast.warning(
+            `Le commerce "${response.name}" a été créé, mais l'image n'a pas pu être téléversée.`
+          );
+        }
         if (onSuccess) {
           onSuccess(response);
         } else {
@@ -534,7 +549,7 @@ export function StoreForm({
         }
       }
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : modeConfig.fallbackError);
+      toast.fromError(err, modeConfig.fallbackError);
     }
   };
 

@@ -34,6 +34,7 @@ import {
   Smartphone,
   CreditCard,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface RegisterFormProps {
   initialStores?: Store[];
@@ -107,9 +108,7 @@ export function RegisterForm({ initialStores = [] }: RegisterFormProps) {
         );
       } else {
         toast.error(
-          err instanceof Error
-            ? err.message
-            : 'Une erreur inattendue est survenue lors de votre inscription.'
+          getErrorMessage(err, 'Une erreur inattendue est survenue lors de votre inscription.')
         );
       }
     }

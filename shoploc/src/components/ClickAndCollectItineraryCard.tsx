@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 
 interface ClickAndCollectItineraryCardProps {
   orderReference?: string;
@@ -38,6 +39,7 @@ export function ClickAndCollectItineraryCard({
 }: ClickAndCollectItineraryCardProps) {
   const [itinerary, setItinerary] = React.useState<OptimizeItineraryResponse | null>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  const [hasLoadError, setHasLoadError] = React.useState<boolean>(false);
 
   // User preferences
   const [transportMode, setTransportMode] = React.useState<TransportMode>('DRIVING');
@@ -52,6 +54,7 @@ export function ClickAndCollectItineraryCard({
 
   const fetchItinerary = React.useCallback(async () => {
     setIsLoading(true);
+    setHasLoadError(false);
     try {
       let res: OptimizeItineraryResponse;
       const originLat = userCoords ? userCoords.latitude : null;
@@ -80,10 +83,11 @@ export function ClickAndCollectItineraryCard({
 
       setItinerary(res);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : "Impossible de calculer l'itinéraire de retrait",
-        { id: 'itinerary-fetch-error' }
-      );
+      setHasLoadError(true);
+      toast.fromError(err, "Impossible de calculer l'itinéraire de retrait.", {
+        id: 'itinerary-fetch-error',
+        action: { label: 'Réessayer', onClick: () => void fetchItinerary() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -239,6 +243,15 @@ export function ClickAndCollectItineraryCard({
               <span>Calcul de la tournée optimale en cours...</span>
             </div>
           </div>
+        )}
+
+        {/* Load error fallback */}
+        {!isLoading && hasLoadError && !itinerary && (
+          <LoadErrorState
+            compact
+            title="Calcul de l'itinéraire indisponible"
+            onRetry={() => void fetchItinerary()}
+          />
         )}
 
         {/* Successful calculation result */}

@@ -18,6 +18,7 @@ import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
 import { useClientPaginatedList } from '@/hooks/useClientPaginatedList';
 import { getStoreProducts, deleteProduct } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { type Product, type StockStatus, getStockStatus } from '@/types/product';
 import {
   PackagePlus,
@@ -34,6 +35,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface MerchantCatalogDashboardProps {
   storeUid: string;
@@ -67,8 +69,7 @@ export function MerchantCatalogDashboard({
       const items = await getStoreProducts(storeUid);
       setProducts(items);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Impossible de charger les produits du magasin';
+      const msg = getErrorMessage(err, 'Impossible de charger les produits du magasin');
       setError(msg);
       toast.error(msg, {
         id: `merchant-catalog-load-error-${storeUid}`,
@@ -117,7 +118,7 @@ export function MerchantCatalogDashboard({
       toast.success(`Produit "${productToDelete.name}" supprimé`);
       setProductToDelete(null);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Échec de la suppression');
+      toast.error(getErrorMessage(err, 'Échec de la suppression'));
     } finally {
       setIsDeleting(false);
     }
@@ -371,13 +372,10 @@ export function MerchantCatalogDashboard({
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-            <AlertTriangle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button variant="outline" size="sm" onClick={fetchCatalog}>
-              Réessayer
-            </Button>
-          </div>
+          <LoadErrorState
+            title="Impossible de charger le catalogue produits"
+            onRetry={fetchCatalog}
+          />
         ) : products.length === 0 ? (
           /* Empty State: No products at all */
           <div className="p-12 text-center bg-card border border-dashed border-border rounded-xl space-y-4">

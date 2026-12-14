@@ -39,6 +39,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/lib/toast';
 import { Megaphone, Plus, RefreshCw, Send } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export function AdminCampaignsTabSkeleton() {
   return (
@@ -95,19 +96,21 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
     try {
       const [campaignList, storeList] = await Promise.all([
         listCampaigns(),
-        getStores(false).catch(() => [] as Store[]),
+        getStores(false).catch(() => {
+          toast.warning('Impossible de charger la liste des commerces pour le ciblage.', {
+            id: 'admin-campaigns-stores-load-error',
+          });
+          return [] as Store[];
+        }),
       ]);
       setCampaigns(campaignList);
       setStores(storeList);
     } catch (err: unknown) {
       setHasLoadError(true);
-      toast.error(
-        err instanceof Error ? err.message : 'Impossible de charger les campagnes promotionnelles.',
-        {
-          id: 'admin-campaigns-load-error',
-          action: { label: 'Réessayer', onClick: () => void loadData() },
-        }
-      );
+      toast.error(getErrorMessage(err, 'Impossible de charger les campagnes promotionnelles.'), {
+        id: 'admin-campaigns-load-error',
+        action: { label: 'Réessayer', onClick: () => void loadData() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -119,7 +122,11 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
     } else {
       void getStores(false)
         .then(setStores)
-        .catch(() => {});
+        .catch(() => {
+          toast.warning('Impossible de charger la liste des commerces pour le ciblage.', {
+            id: 'admin-campaigns-stores-load-error',
+          });
+        });
     }
   }, [initialCampaigns, loadData]);
 
@@ -169,7 +176,7 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
         }
         setCampaigns((prev) => prev.map((c) => (c.publicId === publicId ? updated : c)));
       } catch (err: unknown) {
-        toast.error(err instanceof Error ? err.message : "Impossible d'effectuer cette action.");
+        toast.error(getErrorMessage(err, "Impossible d'effectuer cette action."));
       } finally {
         setBusyCampaignId(null);
       }
@@ -184,9 +191,7 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
       setExecutions(await getCampaignExecutions(campaign.publicId));
     } catch (err: unknown) {
       setExecutions([]);
-      toast.error(
-        err instanceof Error ? err.message : "Impossible de charger l'historique d'exécution."
-      );
+      toast.error(getErrorMessage(err, "Impossible de charger l'historique d'exécution."));
     } finally {
       setIsLoadingHistory(false);
     }

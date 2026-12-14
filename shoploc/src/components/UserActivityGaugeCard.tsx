@@ -17,9 +17,9 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { VfpBadge } from './VfpBadge';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { toast } from '@/lib/toast';
 import {
-  Award,
   Sparkles,
   Info,
   TrendingUp,
@@ -54,106 +54,131 @@ export function UserActivityGaugeCard({
     null
   );
   const [isLoading, setIsLoading] = React.useState(!initialData);
-  const [error, setError] = React.useState<string | null>(null);
+  const [hasLoadError, setHasLoadError] = React.useState(false);
+  const loadSeqRef = React.useRef(0);
 
-  React.useEffect(() => {
-    let isMounted = true;
+  const loadActivity = React.useCallback(async () => {
+    if (!userId) {
+      setIsLoading(false);
+      return;
+    }
 
-    async function loadActivity() {
-      if (!userId) {
-        setIsLoading(false);
+    const seq = ++loadSeqRef.current;
+    setIsLoading(true);
+    setHasLoadError(false);
+
+    try {
+      // Fetch consolidated VFP progress from Loyalty Service
+      const [progressRes, evalRes, statusRes] = await Promise.allSettled([
+        getUserVfpProgress(userId),
+        getUserActivityEvaluation(userId),
+        getUserVfpStatus(userId),
+      ]);
+
+      if (loadSeqRef.current !== seq) return;
+
+      const progressData = progressRes.status === 'fulfilled' ? progressRes.value : null;
+      const evalData = evalRes.status === 'fulfilled' ? evalRes.value : null;
+      const statusData = statusRes.status === 'fulfilled' ? statusRes.value : null;
+
+      if (!progressData && !evalData && !statusData) {
+        const firstRejection =
+          progressRes.status === 'rejected'
+            ? progressRes.reason
+            : evalRes.status === 'rejected'
+              ? evalRes.reason
+              : statusRes.status === 'rejected'
+                ? statusRes.reason
+                : null;
+        setHasLoadError(true);
+        toast.fromError(
+          firstRejection,
+          "Impossible de récupérer l'évaluation d'activité fidélité.",
+          {
+            id: 'user-activity-load-error',
+            action: { label: 'Réessayer', onClick: () => void loadActivity() },
+          }
+        );
         return;
       }
 
-      try {
-        setError(null);
+      let forecast: VfpRevocationForecast | null = null;
 
-        // Fetch consolidated VFP progress from Loyalty Service
-        const [progressData, evalData, statusData] = await Promise.all([
-          getUserVfpProgress(userId).catch(() => null),
-          getUserActivityEvaluation(userId).catch(() => null),
-          getUserVfpStatus(userId).catch(() => null),
-        ]);
-
-        if (isMounted) {
-          let forecast: VfpRevocationForecast | null = null;
-
-          if (progressData) {
-            setVfpProgress(progressData);
-            if (evalData) {
-              setEvaluation(evalData);
-            } else {
-              setEvaluation({
-                userId: progressData.userId,
-                transactionCount: progressData.currentTransactionCount,
-                threshold: progressData.threshold,
-                isEligibleVfp: progressData.currentTransactionCount >= progressData.threshold,
-                windowStart: progressData.windowStart,
-                windowEnd: progressData.windowEnd,
-              });
-            }
-
-            if (statusData) {
-              setVfpStatus(statusData);
-            }
-
-            if (progressData.isVfp && progressData.estimatedRevocationDate) {
-              const revDate = new Date(progressData.estimatedRevocationDate);
-              const days = progressData.daysRemainingBeforeRevocation ?? 0;
-              const hours = progressData.hoursRemainingBeforeRevocation ?? 0;
-              forecast = {
-                revocationDate: revDate,
-                daysRemaining: days,
-                hoursRemaining: hours,
-                totalDaysCeil: Math.max(1, Math.ceil(days + hours / 24)),
-                transactionsExpiringBeforeRevocation: progressData.expiringTransactionsCount || 1,
-                criticalTransactionDate: new Date(revDate.getTime() - 15 * 24 * 60 * 60 * 1000),
-              };
-            }
-          } else {
-            // Fallback for older instances
-            if (evalData) setEvaluation(evalData);
-            if (statusData) setVfpStatus(statusData);
-          }
-
-          // Resilient fallback: calculate directly from Sales transactions if VFP is active but forecast is missing
-          const isVfpActiveMember =
-            progressData?.isVfp ?? statusData?.isVfp ?? Boolean(evalData?.isEligibleVfp);
-          if (isVfpActiveMember && !forecast) {
-            const start =
-              evalData?.windowStart || new Date(Date.now() - 15 * 86400000).toISOString();
-            const end = evalData?.windowEnd || new Date().toISOString();
-            const txList = await getUserPaymentTransactions(userId, start, end).catch(() => []);
-            if (txList.length > 0) {
-              forecast = calculateVfpRevocationForecast(txList, evalData?.threshold ?? 10);
-            }
-          }
-
-          if (isMounted) {
-            setRevocationForecast(forecast);
-            onForecastChange?.(forecast);
-          }
+      if (progressData) {
+        setVfpProgress(progressData);
+        if (evalData) {
+          setEvaluation(evalData);
+        } else {
+          setEvaluation({
+            userId: progressData.userId,
+            transactionCount: progressData.currentTransactionCount,
+            threshold: progressData.threshold,
+            isEligibleVfp: progressData.currentTransactionCount >= progressData.threshold,
+            windowStart: progressData.windowStart,
+            windowEnd: progressData.windowEnd,
+          });
         }
-      } catch (err) {
-        if (isMounted) {
-          const msg =
-            err instanceof Error ? err.message : "Impossible de récupérer l'évaluation d'activité.";
-          setError(msg);
-          toast.error(msg, { id: 'user-activity-load-error' });
+
+        if (statusData) {
+          setVfpStatus(statusData);
         }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
+
+        if (progressData.isVfp && progressData.estimatedRevocationDate) {
+          const revDate = new Date(progressData.estimatedRevocationDate);
+          const days = progressData.daysRemainingBeforeRevocation ?? 0;
+          const hours = progressData.hoursRemainingBeforeRevocation ?? 0;
+          forecast = {
+            revocationDate: revDate,
+            daysRemaining: days,
+            hoursRemaining: hours,
+            totalDaysCeil: Math.max(1, Math.ceil(days + hours / 24)),
+            transactionsExpiringBeforeRevocation: progressData.expiringTransactionsCount || 1,
+            criticalTransactionDate: new Date(revDate.getTime() - 15 * 24 * 60 * 60 * 1000),
+          };
+        }
+      } else {
+        // Fallback for older instances
+        if (evalData) setEvaluation(evalData);
+        if (statusData) setVfpStatus(statusData);
+      }
+
+      // Resilient fallback: calculate directly from Sales transactions if VFP is active but forecast is missing
+      const isVfpActiveMember =
+        progressData?.isVfp ?? statusData?.isVfp ?? Boolean(evalData?.isEligibleVfp);
+      if (isVfpActiveMember && !forecast) {
+        const start = evalData?.windowStart || new Date(Date.now() - 15 * 86400000).toISOString();
+        const end = evalData?.windowEnd || new Date().toISOString();
+        const txList = await getUserPaymentTransactions(userId, start, end).catch(() => []);
+        if (txList.length > 0) {
+          forecast = calculateVfpRevocationForecast(txList, evalData?.threshold ?? 10);
         }
       }
+
+      if (loadSeqRef.current === seq) {
+        setRevocationForecast(forecast);
+        onForecastChange?.(forecast);
+      }
+    } catch (err) {
+      if (loadSeqRef.current === seq) {
+        setHasLoadError(true);
+        toast.fromError(err, "Impossible de récupérer l'évaluation d'activité.", {
+          id: 'user-activity-load-error',
+          action: { label: 'Réessayer', onClick: () => void loadActivity() },
+        });
+      }
+    } finally {
+      if (loadSeqRef.current === seq) {
+        setIsLoading(false);
+      }
     }
-
-    loadActivity();
-
-    return () => {
-      isMounted = false;
-    };
   }, [userId, onForecastChange]);
+
+  React.useEffect(() => {
+    void loadActivity();
+    return () => {
+      loadSeqRef.current += 1;
+    };
+  }, [loadActivity]);
 
   if (isLoading) {
     return (
@@ -173,19 +198,13 @@ export function UserActivityGaugeCard({
     );
   }
 
-  if (error || (!evaluation && !vfpProgress)) {
+  if (hasLoadError || (!evaluation && !vfpProgress)) {
     return (
-      <Card className="shadow-xs border-dashed text-muted-foreground">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2 text-foreground">
-            <Award className="size-4 text-primary" />
-            <span>Activité Récente & Statut VFP</span>
-          </CardTitle>
-          <CardDescription className="text-xs">
-            {error || 'Activité non disponible actuellement.'}
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <LoadErrorState
+        compact
+        title="Activité récente et statut VFP indisponibles"
+        onRetry={() => void loadActivity()}
+      />
     );
   }
 

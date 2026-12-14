@@ -32,6 +32,7 @@ import {
   Image as ImageIcon,
   Crown,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface GiftFormDialogProps {
   storeUid: string;
@@ -265,9 +266,7 @@ export function GiftFormDialog({
       onClose();
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Une erreur inattendue est survenue lors de l’enregistrement.'
+        getErrorMessage(err, 'Une erreur inattendue est survenue lors de l’enregistrement.')
       );
     } finally {
       setIsSubmitting(false);

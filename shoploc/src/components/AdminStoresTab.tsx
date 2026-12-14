@@ -40,8 +40,6 @@ import {
   RotateCcw,
   ExternalLink,
   X,
-  RefreshCw,
-  AlertCircle,
   ChevronLeft,
   ChevronRight,
   Edit,
@@ -49,6 +47,8 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
+import { getErrorMessage } from '@/lib/errors';
 
 interface AdminStoresTabProps {
   initialStores?: StoreType[];
@@ -162,8 +162,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
       const [data] = await Promise.all([getStores(true), loadPartners()]);
       setStores(data);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Impossible de récupérer la liste des commerces.';
+      const msg = getErrorMessage(err, 'Impossible de récupérer la liste des commerces.');
       setError(msg);
       toast.error(msg, {
         id: 'admin-stores-load-error',
@@ -278,7 +277,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
       setRevokingStore(null);
       await fetchStores();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Erreur lors de la révocation du commerce.');
+      toast.error(getErrorMessage(err, 'Erreur lors de la révocation du commerce.'));
     } finally {
       setIsSubmittingRevoke(false);
     }
@@ -405,18 +404,13 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
         </div>
       </div>
 
-      {/* Error Banner with Retry */}
+      {/* Error State with Retry */}
       {error && (
-        <div className="p-4 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-sm flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => fetchStores()} className="h-8 gap-1.5">
-            <RefreshCw className="size-3.5" />
-            Réessayer
-          </Button>
-        </div>
+        <LoadErrorState
+          compact
+          title="Impossible de charger la liste des commerces"
+          onRetry={() => fetchStores()}
+        />
       )}
 
       {/* Loading Skeleton */}
@@ -753,11 +747,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
               mode="reactivate"
               initialStore={reactivatingStore}
               isDialog
-              onSuccess={(reactivatedStore) => {
-                toast.success(
-                  `Le commerce "${reactivatedStore.name}" a été réactivé avec succès et réaffecté au commerçant partenaire.`,
-                  { id: 'store-form-saved' }
-                );
+              onSuccess={() => {
                 setReactivatingStore(null);
                 fetchStores();
               }}
@@ -775,10 +765,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
               mode="edit"
               initialStore={editingStore}
               isDialog
-              onSuccess={(updatedStore) => {
-                toast.success(`Le commerce "${updatedStore.name}" a été mis à jour avec succès.`, {
-                  id: 'store-form-saved',
-                });
+              onSuccess={() => {
                 setEditingStore(null);
                 fetchStores();
               }}

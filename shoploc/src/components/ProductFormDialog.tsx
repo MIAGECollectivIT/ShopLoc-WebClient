@@ -28,6 +28,7 @@ import {
   RefreshCw,
   Image as ImageIcon,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface ProductFormDialogProps {
   storeUid: string;
@@ -280,9 +281,7 @@ export function ProductFormDialog({
       onClose();
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Une erreur inattendue est survenue lors de l’enregistrement.'
+        getErrorMessage(err, 'Une erreur inattendue est survenue lors de l’enregistrement.')
       );
     } finally {
       setIsSubmitting(false);

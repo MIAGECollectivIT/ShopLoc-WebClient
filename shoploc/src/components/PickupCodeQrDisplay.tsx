@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { QrCode, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { toast } from '@/lib/toast';
 
 export interface PickupCodeQrDisplayProps {
   pickupCode: string;
@@ -25,7 +26,11 @@ export function PickupCodeQrDisplay({ pickupCode, storeName }: PickupCodeQrDispl
         if (active) setQrDataUrl(url);
       })
       .catch(() => {
-        // Fallback: code remains visible in text form
+        if (active) {
+          toast.error('Impossible de générer le QR code de retrait. Présentez le code texte.', {
+            id: `pickup-qr-error-${pickupCode}`,
+          });
+        }
       });
     return () => {
       active = false;

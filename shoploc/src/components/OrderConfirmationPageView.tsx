@@ -14,6 +14,7 @@ import {
   triggerBlobDownload,
 } from '@/lib/api';
 import { ROUTES } from '@/config/routes';
+import { getErrorMessage } from '@/lib/errors';
 import { toast } from '@/lib/toast';
 import type { OrderResponse } from '@/types/order';
 import type { Store } from '@/types/store';
@@ -115,13 +116,11 @@ export function OrderConfirmationPageView({
         order.status === 'COMPLETED' ? 'Facture PDF téléchargée.' : 'Bon de retrait PDF téléchargé.'
       );
     } catch (err) {
-      console.error('Erreur téléchargement PDF:', err);
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : order.status === 'COMPLETED'
-            ? 'Impossible de télécharger la facture.'
-            : 'Impossible de télécharger le bon de retrait.'
+      toast.fromError(
+        err,
+        order.status === 'COMPLETED'
+          ? 'Impossible de télécharger la facture.'
+          : 'Impossible de télécharger le bon de retrait.'
       );
     } finally {
       setIsDownloading(false);
@@ -209,7 +208,9 @@ export function OrderConfirmationPageView({
         setStoreRates(rates);
       })
       .catch((err: unknown) => {
-        setOrderError(err instanceof Error ? err.message : 'Impossible de récupérer la commande');
+        const msg = getErrorMessage(err, 'Impossible de récupérer la commande.');
+        setOrderError(msg);
+        toast.error(msg, { id: 'order-confirmation-load-error' });
       })
       .finally(() => {
         setLoadingOrder(false);

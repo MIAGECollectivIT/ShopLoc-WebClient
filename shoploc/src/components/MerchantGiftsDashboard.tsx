@@ -19,6 +19,7 @@ import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
 import { useClientPaginatedList } from '@/hooks/useClientPaginatedList';
 import { getStoreGifts, deleteGift } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { type LoyaltyGift, type GiftStockStatus, getGiftStockStatus } from '@/types/gift';
 import {
   Gift,
@@ -36,6 +37,7 @@ import {
   X,
   Crown,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface MerchantGiftsDashboardProps {
   storeUid: string;
@@ -70,10 +72,7 @@ export function MerchantGiftsDashboard({
       const items = await getStoreGifts(storeUid, true);
       setGifts(items);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger le catalogue des cadeaux fidélité.';
+      const msg = getErrorMessage(err, 'Impossible de charger le catalogue des cadeaux fidélité.');
       setError(msg);
       toast.error(msg, {
         id: `merchant-gifts-load-error-${storeUid}`,
@@ -127,7 +126,7 @@ export function MerchantGiftsDashboard({
       toast.success(`Article cadeau "${giftToDelete.name}" supprimé`);
       setGiftToDelete(null);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Échec de la suppression');
+      toast.error(getErrorMessage(err, 'Échec de la suppression'));
     } finally {
       setIsDeleting(false);
     }
@@ -407,13 +406,7 @@ export function MerchantGiftsDashboard({
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-            <AlertTriangle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button variant="outline" size="sm" onClick={fetchGifts} className="gap-1.5">
-              <RefreshCw className="size-3.5" /> Réessayer
-            </Button>
-          </div>
+          <LoadErrorState title="Impossible de charger le catalogue cadeaux" onRetry={fetchGifts} />
         ) : gifts.length === 0 ? (
           /* Empty State: No gifts at all */
           <div className="p-12 text-center bg-card border border-dashed border-border rounded-xl space-y-4">

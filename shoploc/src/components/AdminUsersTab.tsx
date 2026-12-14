@@ -37,8 +37,6 @@ import {
   Unlock,
   Edit,
   X,
-  RefreshCw,
-  AlertCircle,
   Calendar,
   ChevronLeft,
   ChevronRight,
@@ -51,6 +49,8 @@ import {
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
+import { getErrorMessage } from '@/lib/errors';
 
 interface AdminUsersTabProps {
   initialUsers?: UserResponse[];
@@ -156,8 +156,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
       setTotalPages(pageResponse.totalPages);
       setTotalElements(pageResponse.totalElements);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Impossible de récupérer la liste des utilisateurs.';
+      const msg = getErrorMessage(err, 'Impossible de récupérer la liste des utilisateurs.');
       setError(msg);
       toast.error(msg, {
         id: 'admin-users-load-error',
@@ -201,9 +200,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
       setUnlockTargetUser(null);
       await fetchUsers();
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Erreur lors du déverrouillage du compte utilisateur.'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors du déverrouillage du compte utilisateur.'));
     } finally {
       setIsSubmittingUnlock(false);
     }
@@ -221,9 +218,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
       setRestoreTargetUser(null);
       await fetchUsers();
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Erreur lors de la réactivation du compte utilisateur.'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la réactivation du compte utilisateur.'));
     } finally {
       setIsSubmittingRestore(false);
     }
@@ -425,18 +420,13 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
         </div>
       </div>
 
-      {/* Error Banner with Retry */}
+      {/* Error State with Retry */}
       {error && (
-        <div className="p-4 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-sm flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => fetchUsers()} className="h-8 gap-1.5">
-            <RefreshCw className="size-3.5" />
-            Réessayer
-          </Button>
-        </div>
+        <LoadErrorState
+          compact
+          title="Impossible de charger la liste des utilisateurs"
+          onRetry={() => fetchUsers()}
+        />
       )}
 
       {/* Loading Skeleton */}
@@ -695,11 +685,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
             ? `Consultez et modifiez les informations de ${editingUser.firstName} ${editingUser.lastName}.`
             : undefined
         }
-        onSuccess={(updated) => {
-          toast.success(
-            `Le compte de ${updated.firstName} ${updated.lastName} a été mis à jour avec succès.`,
-            { id: 'user-profile-updated' }
-          );
+        onSuccess={() => {
           fetchUsers();
         }}
       />

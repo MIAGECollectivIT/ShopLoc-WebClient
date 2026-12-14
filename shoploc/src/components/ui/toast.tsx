@@ -73,7 +73,7 @@ function ToastViewportList() {
       <Toast.Viewport
         data-slot="toast-viewport"
         aria-label="Notifications"
-        className="fixed bottom-4 right-4 left-4 sm:left-auto z-[70] flex flex-col-reverse gap-2.5 w-auto sm:w-[390px] max-w-[calc(100vw-2rem)] outline-none pointer-events-none"
+        className="fixed bottom-4 right-4 left-4 sm:left-auto z-[70] isolate flex flex-col-reverse gap-2.5 w-auto sm:w-[390px] max-w-[calc(100vw-2rem)] outline-none pointer-events-none"
       >
         {toasts.map((item) => {
           const variant: ToastVariant =
@@ -95,7 +95,7 @@ function ToastViewportList() {
                 'pointer-events-auto relative overflow-hidden rounded-xl border shadow-lg ring-1 ring-foreground/5 select-none transition-all duration-200',
                 'data-[limited]:hidden',
                 'data-[starting-style]:opacity-0 data-[starting-style]:translate-y-2',
-                'data-[ending-style]:opacity-0 data-[ending-style]:translate-x-4',
+                'data-[ending-style]:opacity-0 data-[ending-style]:data-[swipe-direction=down]:translate-y-4 data-[ending-style]:not-data-[swipe-direction=down]:translate-x-4',
                 'data-[swiping]:transition-none',
                 variantClass
               )}
@@ -131,24 +131,21 @@ function ToastViewportList() {
                   {action && (
                     <div className="pt-1">
                       {action.href && !action.onClick ? (
-                        <a
-                          href={action.href}
+                        <Toast.Action
+                          data-slot="toast-action"
+                          render={<a href={action.href} />}
                           onClick={() => close(item.id)}
                           className="inline-flex items-center rounded-md border border-border bg-background/80 hover:bg-muted px-2.5 py-1 text-[11px] font-semibold text-foreground transition-colors"
                         >
                           {action.label}
-                        </a>
+                        </Toast.Action>
                       ) : (
                         <Toast.Action
                           data-slot="toast-action"
                           type="button"
                           onClick={() => {
                             close(item.id);
-                            if (action.onClick) {
-                              action.onClick();
-                            } else if (action.href) {
-                              window.location.href = action.href;
-                            }
+                            action.onClick?.();
                           }}
                           className="inline-flex items-center rounded-md border border-border bg-background/80 hover:bg-muted px-2.5 py-1 text-[11px] font-semibold text-foreground transition-colors cursor-pointer"
                         >

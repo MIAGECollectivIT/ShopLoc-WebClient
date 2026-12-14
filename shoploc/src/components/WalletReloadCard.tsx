@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { AlertCircle, CreditCard, PlusCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { getErrorMessage } from '@/lib/errors';
 
 const PRESET_AMOUNTS = [10, 20, 50, 100];
 const MIN_RELOAD_AMOUNT = 5.0;
@@ -103,12 +104,11 @@ export function WalletReloadCard({
       });
       await onReloadSuccess(updatedWallet);
     } catch (err: unknown) {
-      console.error('Erreur rechargement:', err);
       toast.error('Échec du rechargement', {
-        description:
-          err instanceof Error
-            ? err.message
-            : 'Veuillez vérifier vos coordonnées bancaires et réessayer.',
+        description: getErrorMessage(
+          err,
+          'Veuillez vérifier vos coordonnées bancaires et réessayer.'
+        ),
       });
     } finally {
       setIsSubmittingReload(false);

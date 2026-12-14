@@ -37,6 +37,7 @@ import {
   Store,
 } from 'lucide-react';
 import { cn } from 'cn';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface MerchantOrderPickupViewProps {
   storeUid: string;
@@ -77,7 +78,12 @@ export function MerchantOrderPickupView({
 
       const parsed = confirmPickupCodeSchema.safeParse({ pickupCode: rawCode });
       if (!parsed.success) {
-        setFieldError(parsed.error.issues[0]?.message ?? 'Code de retrait invalide');
+        const msg = parsed.error.issues[0]?.message ?? 'Code de retrait invalide.';
+        if (mode === 'manual') {
+          setFieldError(msg);
+        } else {
+          toast.error(msg);
+        }
         setIsLookingUp(false);
         return;
       }
@@ -93,7 +99,7 @@ export function MerchantOrderPickupView({
         setMatchedOrder(null);
         setVerifiedCode('');
         toast.error(
-          err instanceof Error ? err.message : 'Aucune commande prête trouvée pour ce code.',
+          getErrorMessage(err, 'Aucune commande prête trouvée pour ce code.'),
           initialCode
             ? {
                 action: {
@@ -108,7 +114,7 @@ export function MerchantOrderPickupView({
         setIsLookingUp(false);
       }
     },
-    [storeUid, initialCode]
+    [storeUid, initialCode, mode]
   );
 
   React.useEffect(() => {
@@ -131,9 +137,7 @@ export function MerchantOrderPickupView({
       setVerifiedCode('');
       toast.success(`Retrait confirmé pour la commande ${updated.orderReference}.`);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Impossible de confirmer le retrait de la commande.'
-      );
+      toast.error(getErrorMessage(err, 'Impossible de confirmer le retrait de la commande.'));
     } finally {
       setIsConfirming(false);
     }

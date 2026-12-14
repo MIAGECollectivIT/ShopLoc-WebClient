@@ -47,6 +47,7 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/lib/toast';
 import { CalendarClock, Loader2, Megaphone, Send, Users } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export const DEFAULT_CAMPAIGN_HTML = `<h2 style="color:#0f172a;margin-top:0;">Bonjour {{firstName}} !</h2>
 <p style="color:#334155;line-height:1.6;">Découvrez nos dernières actualités et offres locales sur ShopLoc.</p>`;
@@ -140,6 +141,9 @@ export function CampaignBuilderCard({
         setEstimatedRecipients(count);
       } catch {
         setEstimatedRecipients(null);
+        toast.warning("Impossible d'estimer la taille de l'audience pour le moment.", {
+          id: 'campaign-audience-preview-error',
+        });
       } finally {
         setIsEstimating(false);
       }
@@ -174,9 +178,7 @@ export function CampaignBuilderCard({
       setPendingPayload(null);
       onCreated(created, data.sendNow);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Erreur lors de la création de la campagne.'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la création de la campagne.'));
     } finally {
       setIsSubmitting(false);
     }

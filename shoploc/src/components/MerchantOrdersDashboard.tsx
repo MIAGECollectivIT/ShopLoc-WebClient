@@ -3,6 +3,7 @@ import type { MerchantStoreOrderResponse, StorePickupStatus } from '@/types/orde
 import type { Store } from '@/types/store';
 import { getMerchantStoreOrders } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { MerchantOrderCard, MerchantOrderCardSkeleton } from '@/components/MerchantOrderCard';
 import { ValidateOrderPickupDialog } from '@/components/ValidateOrderPickupDialog';
 import { ConfirmOrderPickupDialog } from '@/components/ConfirmOrderPickupDialog';
@@ -29,7 +30,6 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import {
-  AlertCircle,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -40,6 +40,7 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 function normalizeSearchText(value: string): string {
   return value
@@ -86,10 +87,10 @@ export function MerchantOrdersDashboard({
       const pendingCount = data.filter((o) => o.pickupStatus === 'PENDING_PREPARATION').length;
       onPendingCountChange?.(pendingCount);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger les commandes Click & Collect de votre commerce.';
+      const msg = getErrorMessage(
+        err,
+        'Impossible de charger les commandes Click & Collect de votre commerce.'
+      );
       setError(msg);
       toast.error(msg, {
         id: `merchant-orders-load-error-${store.uid}`,
@@ -374,26 +375,11 @@ export function MerchantOrdersDashboard({
       </Card>
 
       {!isLoading && error && (
-        <div
-          role="alert"
-          className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive flex items-start gap-3"
-        >
-          <AlertCircle className="size-5 mt-0.5 shrink-0" />
-          <div className="flex-1 text-sm">
-            <p className="font-semibold">Erreur de chargement des commandes</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{error}</p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={fetchStoreOrders}
-              className="mt-3 text-xs gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className="size-3.5" />
-              <span>Réessayer</span>
-            </Button>
-          </div>
-        </div>
+        <LoadErrorState
+          compact
+          title="Impossible de charger les commandes Click & Collect"
+          onRetry={fetchStoreOrders}
+        />
       )}
 
       {isLoading && (

@@ -3,6 +3,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, XAxis, YAxis } f
 import { getStoreBenchmark } from '@/lib/api/observability';
 import { clearClientApiCache } from '@/lib/api/core';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { calculatePointsEuroEquivalent } from '@/lib/validation/loyalty';
 import type { BenchmarkPeriod, StoreBenchmarkResponse } from '@/types/observability';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,6 +43,7 @@ import {
   Store,
   TrendingUp,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 const OWN_CATEGORY_VALUE = '__OWN__';
 const ALL_STORES_VALUE = 'ALL';
@@ -176,10 +178,10 @@ export function MerchantBenchmarkDashboard({
           setAvailableCategories(response.availableCategories);
         }
       } catch (err: unknown) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : 'Une erreur est survenue lors du chargement du benchmark.';
+        const msg = getErrorMessage(
+          err,
+          'Une erreur est survenue lors du chargement du benchmark.'
+        );
         setError(msg);
         toast.error(msg, {
           id: `merchant-benchmark-error-${storeUid}`,
@@ -521,28 +523,11 @@ export function MerchantBenchmarkDashboard({
 
       {/* Error State */}
       {!isLoading && error && (
-        <Card className="border-destructive/30 bg-destructive/5">
-          <CardContent className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="size-5 text-destructive shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-destructive">
-                  Impossible de charger le benchmark
-                </h3>
-                <p className="text-xs text-muted-foreground">{error}</p>
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void loadBenchmark(period, comparisonSelection, true)}
-              className="cursor-pointer"
-            >
-              Réessayer
-            </Button>
-          </CardContent>
-        </Card>
+        <LoadErrorState
+          compact
+          title="Impossible de charger le benchmark"
+          onRetry={() => void loadBenchmark(period, comparisonSelection, true)}
+        />
       )}
 
       {/* Privacy / Solo-Category Disabled State (CA3) */}

@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Camera, CameraOff, RefreshCw, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react';
 import { cn } from 'cn';
 import { toast } from '@/lib/toast';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface ClientCameraScannerProps {
   onScanSuccess: (decodedCode: string) => void;
@@ -96,7 +97,7 @@ export function ClientCameraScanner({
         setIsScanning(true);
       } catch (err: unknown) {
         setIsScanning(false);
-        const errMessage = err instanceof Error ? err.message : String(err);
+        const errMessage = getErrorMessage(err, String(err));
         let userMessage: string;
         if (
           errMessage.includes('Permission') ||

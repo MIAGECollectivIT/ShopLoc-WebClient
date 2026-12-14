@@ -5,6 +5,7 @@ import type { Wallet, WalletTransaction } from '@/types/wallet';
 import type { UserPointsBalanceResponse } from '@/types/loyalty';
 import { ROUTES } from '@/config/routes';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { Card, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Wallet as WalletIcon } from 'lucide-react';
@@ -20,6 +21,7 @@ export function WalletPageView() {
   const [transactions, setTransactions] = React.useState<WalletTransaction[]>([]);
   const [pointsBalance, setPointsBalance] = React.useState<UserPointsBalanceResponse | null>(null);
   const [pointsUnavailable, setPointsUnavailable] = React.useState(false);
+  const [hasLoadError, setHasLoadError] = React.useState(false);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
@@ -35,6 +37,7 @@ export function WalletPageView() {
       } else {
         setIsLoading(true);
       }
+      setHasLoadError(false);
 
       try {
         const [walletData, txData, pointsData] = await Promise.all([
@@ -54,16 +57,11 @@ export function WalletPageView() {
           }
         );
       } catch (err: unknown) {
-        console.error('Erreur chargement portefeuille:', err);
-        toast.error(
-          err instanceof Error
-            ? err.message
-            : 'Impossible de récupérer les informations de votre porte-monnaie.',
-          {
-            id: 'wallet-load-error',
-            action: { label: 'Réessayer', onClick: () => void loadData(false) },
-          }
-        );
+        setHasLoadError(true);
+        toast.fromError(err, 'Impossible de récupérer les informations de votre porte-monnaie.', {
+          id: 'wallet-load-error',
+          action: { label: 'Réessayer', onClick: () => void loadData(false) },
+        });
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
@@ -82,8 +80,10 @@ export function WalletPageView() {
       try {
         const updatedTxs = await getWalletTransactions(token || undefined);
         setTransactions(updatedTxs);
-      } catch (err: unknown) {
-        console.error('Erreur actualisation historique:', err);
+      } catch {
+        toast.warning("Votre solde a été crédité, mais l'historique n'a pas pu être actualisé.", {
+          id: 'wallet-history-refresh-error',
+        });
       }
     },
     [token]
@@ -107,6 +107,15 @@ export function WalletPageView() {
           </Button>
         </div>
       </Card>
+    );
+  }
+
+  if (!isLoading && hasLoadError && !wallet) {
+    return (
+      <LoadErrorState
+        title="Impossible de charger votre portefeuille"
+        onRetry={() => void loadData(false)}
+      />
     );
   }
 

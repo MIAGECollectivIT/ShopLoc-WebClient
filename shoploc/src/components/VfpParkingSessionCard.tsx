@@ -32,6 +32,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { getErrorMessage } from '@/lib/errors';
 
 interface VfpParkingSessionCardProps {
   userId: string;
@@ -192,6 +193,13 @@ export function VfpParkingSessionCard({
   const [nowMs, setNowMs] = React.useState<number>(() => Date.now());
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [copiedReference, setCopiedReference] = React.useState(false);
+  const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   const [isParkingDialogOpen, setIsParkingDialogOpen] = React.useState(false);
   const [isTransitDialogOpen, setIsTransitDialogOpen] = React.useState(false);
   const [feedbackDialog, setFeedbackDialog] = React.useState<FeedbackDialogKind>(null);
@@ -294,9 +302,10 @@ export function VfpParkingSessionCard({
       });
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : "Une erreur inattendue est survenue lors de l'activation du stationnement.",
+        getErrorMessage(
+          err,
+          "Une erreur inattendue est survenue lors de l'activation du stationnement."
+        ),
         {
           action: { label: 'Réessayer', onClick: () => void handleActivateParking() },
         }
@@ -324,9 +333,10 @@ export function VfpParkingSessionCard({
       });
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : "Une erreur inattendue est survenue lors de l'activation du titre de transport.",
+        getErrorMessage(
+          err,
+          "Une erreur inattendue est survenue lors de l'activation du titre de transport."
+        ),
         {
           action: { label: 'Réessayer', onClick: () => void handleActivateTransit() },
         }
@@ -341,7 +351,8 @@ export function VfpParkingSessionCard({
       await navigator.clipboard.writeText(reference);
       setCopiedReference(true);
       toast.success('Référence copiée dans le presse-papiers.');
-      window.setTimeout(() => setCopiedReference(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedReference(false), 2000);
     } catch {
       toast.error('Impossible de copier la référence.');
     }

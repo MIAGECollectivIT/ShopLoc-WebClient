@@ -1,5 +1,6 @@
 import { Toast } from '@base-ui/react/toast';
 import type { ToastManager } from '@base-ui/react/toast';
+import { getErrorMessage } from './errors';
 
 export type ToastVariant = 'success' | 'error' | 'warning' | 'info' | 'notification';
 
@@ -42,6 +43,7 @@ export interface FlashToastPayload {
 
 const FLASH_STORAGE_KEY = 'shoploc_flash_toast';
 const FLASH_TTL_MS = 15_000;
+const MAX_FLASH_QUEUE = 5;
 
 const DEFAULT_DURATION_BY_VARIANT: Record<ToastVariant, number> = {
   success: 4000,
@@ -51,10 +53,15 @@ const DEFAULT_DURATION_BY_VARIANT: Record<ToastVariant, number> = {
   notification: 7000,
 };
 
+interface QueuedToastOptions extends ToastOptions {
+  id: string;
+}
+
 interface GlobalToastRuntime {
   manager: ToastManager<ToastData>;
-  mounted: boolean;
-  pending: ToastOptions[];
+  mountCount: number;
+  pending: QueuedToastOptions[];
+  pendingSeq: number;
 }
 
 declare global {
@@ -72,16 +79,18 @@ function getRuntime(): GlobalToastRuntime {
     }
     return {
       manager: serverFallbackManager,
-      mounted: false,
+      mountCount: 0,
       pending: [],
+      pendingSeq: 0,
     };
   }
 
   if (!window.__shoplocToastRuntime) {
     window.__shoplocToastRuntime = {
       manager: Toast.createToastManager<ToastData>(),
-      mounted: false,
+      mountCount: 0,
       pending: [],
+      pendingSeq: 0,
     };
   }
   return window.__shoplocToastRuntime;
@@ -120,25 +129,52 @@ function enqueueOrAdd(options: ToastOptions): string {
   }
 
   const runtime = getRuntime();
-  if (!runtime.mounted) {
-    // Deduplicate pending toasts sharing the same explicit id
+  if (runtime.mountCount <= 0) {
+    const id = options.id ?? `shoploc-pending-toast-${++runtime.pendingSeq}`;
+    const entry: QueuedToastOptions = { ...options, id };
+
     if (options.id) {
       const existingIndex = runtime.pending.findIndex((item) => item.id === options.id);
       if (existingIndex >= 0) {
-        runtime.pending[existingIndex] = options;
-        return options.id;
+        runtime.pending[existingIndex] = entry;
+        return id;
       }
     }
-    runtime.pending.push(options);
-    return options.id ?? '';
+    runtime.pending.push(entry);
+    return id;
   }
 
   return dispatchToManager(runtime, options);
 }
 
+function isValidFlashPayload(value: unknown, now: number): value is FlashToastPayload {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Partial<FlashToastPayload>;
+  return typeof candidate.createdAt === 'number' && now - candidate.createdAt <= FLASH_TTL_MS;
+}
+
+function readFlashQueue(): FlashToastPayload[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = sessionStorage.getItem(FLASH_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    const now = Date.now();
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is FlashToastPayload => isValidFlashPayload(item, now));
+    }
+    if (isValidFlashPayload(parsed, now)) {
+      return [parsed];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Appelé par `<Toaster />` au montage pour activer la réception immédiate,
- * vider les toasts émis avant l'hydratation d'AppShell et consommer un éventuel toast flash.
+ * vider les toasts émis avant l'hydratation d'AppShell et consommer d'éventuels toasts flash.
  */
 export function markToasterMounted(): () => void {
   if (typeof window === 'undefined') {
@@ -146,7 +182,7 @@ export function markToasterMounted(): () => void {
   }
 
   const runtime = getRuntime();
-  runtime.mounted = true;
+  runtime.mountCount += 1;
 
   if (runtime.pending.length > 0) {
     const queued = runtime.pending.splice(0, runtime.pending.length);
@@ -156,33 +192,26 @@ export function markToasterMounted(): () => void {
   }
 
   try {
-    const rawFlash = sessionStorage.getItem(FLASH_STORAGE_KEY);
-    if (rawFlash) {
-      sessionStorage.removeItem(FLASH_STORAGE_KEY);
-      const parsed = JSON.parse(rawFlash) as FlashToastPayload;
-      if (
-        parsed &&
-        typeof parsed.createdAt === 'number' &&
-        Date.now() - parsed.createdAt <= FLASH_TTL_MS
-      ) {
-        dispatchToManager(runtime, {
-          id: parsed.id,
-          title: parsed.title,
-          description: parsed.description,
-          variant: parsed.variant,
-          duration: parsed.duration,
-          action: parsed.action,
-          priority: parsed.priority,
-          icon: parsed.icon,
-        });
-      }
+    const flashItems = readFlashQueue();
+    sessionStorage.removeItem(FLASH_STORAGE_KEY);
+    for (const item of flashItems) {
+      dispatchToManager(runtime, {
+        id: item.id,
+        title: item.title,
+        description: item.description,
+        variant: item.variant,
+        duration: item.duration,
+        action: item.action,
+        priority: item.priority,
+        icon: item.icon,
+      });
     }
   } catch {
     // Ignore storage access errors
   }
 
   return () => {
-    runtime.mounted = false;
+    runtime.mountCount = Math.max(0, runtime.mountCount - 1);
   };
 }
 
@@ -223,6 +252,14 @@ export const toast = {
     return enqueueOrAdd(normalizeShorthand('error', messageOrOptions, extra));
   },
 
+  fromError(
+    err: unknown,
+    fallback: string,
+    extra?: Omit<ToastOptions, 'variant' | 'title'>
+  ): string {
+    return enqueueOrAdd(normalizeShorthand('error', getErrorMessage(err, fallback), extra));
+  },
+
   warning(
     messageOrOptions: string | Omit<ToastOptions, 'variant'>,
     extra?: Omit<ToastOptions, 'variant' | 'title'>
@@ -246,21 +283,35 @@ export const toast = {
 
   dismiss(id?: string): void {
     if (typeof window === 'undefined') return;
-    getRuntime().manager.close(id);
+    const runtime = getRuntime();
+    if (id) {
+      runtime.pending = runtime.pending.filter((item) => item.id !== id);
+    } else {
+      runtime.pending.length = 0;
+    }
+    runtime.manager.close(id);
   },
 
   /**
-   * Stocke un toast dans sessionStorage pour qu'il soit affiché sur la page suivante
+   * Empile un toast dans sessionStorage (file FIFO) pour qu'il soit affiché sur la page suivante
    * après une redirection complète (window.location.href).
    */
   flash(options: Omit<FlashToastPayload, 'createdAt'>): void {
     if (typeof window === 'undefined') return;
     try {
+      const queue = readFlashQueue();
       const payload: FlashToastPayload = {
         ...options,
         createdAt: Date.now(),
       };
-      sessionStorage.setItem(FLASH_STORAGE_KEY, JSON.stringify(payload));
+      const existingIndex = payload.id ? queue.findIndex((entry) => entry.id === payload.id) : -1;
+      if (existingIndex >= 0) {
+        queue[existingIndex] = payload;
+      } else {
+        queue.push(payload);
+      }
+      const bounded = queue.slice(-MAX_FLASH_QUEUE);
+      sessionStorage.setItem(FLASH_STORAGE_KEY, JSON.stringify(bounded));
     } catch {
       // Ignore storage quota or private mode errors
     }

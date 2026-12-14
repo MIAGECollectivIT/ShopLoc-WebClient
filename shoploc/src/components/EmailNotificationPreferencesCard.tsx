@@ -3,6 +3,7 @@ import { getNotificationPreferences, updateNotificationPreferences } from '@/lib
 import type { EmailNotificationPreferences } from '@/types/user';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { toast } from '@/lib/toast';
 import { Bell, Loader2 } from 'lucide-react';
 
@@ -52,36 +53,40 @@ export function EmailNotificationPreferencesCard({
     inAppPromotionsEnabled: false,
   });
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  const [hasLoadError, setHasLoadError] = React.useState<boolean>(false);
   const [savingKey, setSavingKey] = React.useState<keyof EmailNotificationPreferences | null>(null);
+  const loadSeqRef = React.useRef(0);
+
+  const loadPreferences = React.useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    setIsLoading(true);
+    setHasLoadError(false);
+    try {
+      const data = await getNotificationPreferences();
+      if (loadSeqRef.current === seq) {
+        setPreferences(data);
+      }
+    } catch (err: unknown) {
+      if (loadSeqRef.current === seq) {
+        setHasLoadError(true);
+        toast.fromError(err, 'Impossible de charger vos préférences de notifications.', {
+          id: 'email-prefs-load-error',
+          action: { label: 'Réessayer', onClick: () => void loadPreferences() },
+        });
+      }
+    } finally {
+      if (loadSeqRef.current === seq) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
 
   React.useEffect(() => {
-    let active = true;
-    getNotificationPreferences()
-      .then((data) => {
-        if (active) {
-          setPreferences(data);
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          toast.error(
-            err instanceof Error
-              ? err.message
-              : 'Impossible de charger vos préférences de notifications.',
-            { id: 'email-prefs-load-error' }
-          );
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoading(false);
-        }
-      });
-
+    void loadPreferences();
     return () => {
-      active = false;
+      loadSeqRef.current += 1;
     };
-  }, []);
+  }, [loadPreferences]);
 
   const handleToggle = async (key: keyof EmailNotificationPreferences, checked: boolean) => {
     const previousValue = preferences[key];
@@ -94,15 +99,19 @@ export function EmailNotificationPreferencesCard({
       toast.success('Préférence de notification enregistrée.', { id: 'email-prefs-saved' });
     } catch (err: unknown) {
       setPreferences((prev) => ({ ...prev, [key]: previousValue }));
-      toast.error(
-        err instanceof Error ? err.message : 'Erreur lors de la mise à jour de la préférence.'
-      );
+      toast.fromError(err, 'Erreur lors de la mise à jour de la préférence.');
     } finally {
       setSavingKey(null);
     }
   };
 
-  const content = (
+  const content = hasLoadError ? (
+    <LoadErrorState
+      compact
+      title="Préférences de notifications indisponibles"
+      onRetry={() => void loadPreferences()}
+    />
+  ) : (
     <div className={embedded ? 'space-y-2' : 'space-y-3'}>
       <div className={embedded ? 'space-y-3' : 'divide-y divide-border/60'}>
         {EMAIL_NOTIFICATION_PREFERENCES.map((item) => {

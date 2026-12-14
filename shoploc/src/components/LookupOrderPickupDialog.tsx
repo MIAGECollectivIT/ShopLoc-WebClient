@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Keyboard, Loader2, QrCode, Search } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface LookupOrderPickupDialogProps {
   open: boolean;
@@ -79,7 +80,12 @@ export function LookupOrderPickupDialog({
 
       const parsed = confirmPickupCodeSchema.safeParse({ pickupCode: rawCode });
       if (!parsed.success) {
-        setFieldError(parsed.error.issues[0]?.message ?? 'Code de retrait invalide');
+        const msg = parsed.error.issues[0]?.message ?? 'Code de retrait invalide.';
+        if (mode === 'manual') {
+          setFieldError(msg);
+        } else {
+          toast.error(msg);
+        }
         return;
       }
 
@@ -91,14 +97,12 @@ export function LookupOrderPickupDialog({
         window.location.assign(ROUTES.storePickup(activeStoreUid, parsed.data.pickupCode));
       } catch (err: unknown) {
         isBusyRef.current = false;
-        toast.error(
-          err instanceof Error ? err.message : 'Aucune commande prête trouvée pour ce code.'
-        );
+        toast.error(getErrorMessage(err, 'Aucune commande prête trouvée pour ce code.'));
       } finally {
         setIsLookingUp(false);
       }
     },
-    [activeStoreUid, onOpenChange]
+    [activeStoreUid, onOpenChange, mode]
   );
 
   return (

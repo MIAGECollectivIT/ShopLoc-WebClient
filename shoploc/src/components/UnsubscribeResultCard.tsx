@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface UnsubscribeResultCardProps {
   userId?: string;
@@ -49,9 +50,7 @@ export function UnsubscribeResultCard({
       .catch((err: unknown) => {
         if (!cancelled) {
           setErrorMessage(
-            err instanceof Error
-              ? err.message
-              : 'Impossible de traiter votre demande de désinscription.'
+            getErrorMessage(err, 'Impossible de traiter votre demande de désinscription.')
           );
           setStatus('error');
         }

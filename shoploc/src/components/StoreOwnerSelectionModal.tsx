@@ -22,6 +22,7 @@ import {
 import { getAdminUsers, getAdminUserById } from '@/lib/api';
 import { storeOwnerSelectionSchema } from '@/lib/validation/adminUser';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import type { UserResponse } from '@/types/user';
 import {
   UserCheck,
@@ -30,11 +31,10 @@ import {
   Store,
   ChevronLeft,
   ChevronRight,
-  AlertCircle,
-  RefreshCw,
   Check,
   Users,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface StoreOwnerSelectionModalProps {
   value: string;
@@ -74,7 +74,6 @@ export function StoreOwnerSelector({
   const [isOpen, setIsOpen] = React.useState(false);
   const [selectedUser, setSelectedUser] = React.useState<UserResponse | null>(null);
   const [pendingUser, setPendingUser] = React.useState<UserResponse | null>(null);
-  const [validationError, setValidationError] = React.useState<string | null>(null);
 
   const [query, setQuery] = React.useState('');
   const [debouncedQuery, setDebouncedQuery] = React.useState('');
@@ -132,10 +131,10 @@ export function StoreOwnerSelector({
       setTotalPages(Math.max(1, response.totalPages));
       setTotalElements(response.totalElements);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger la liste des utilisateurs éligibles.';
+      const msg = getErrorMessage(
+        err,
+        'Impossible de charger la liste des utilisateurs éligibles.'
+      );
       setError(msg);
       toast.error(msg, {
         id: 'store-owner-selection-load-error',
@@ -155,7 +154,6 @@ export function StoreOwnerSelector({
 
   const handleOpenModal = () => {
     setPendingUser(selectedUser);
-    setValidationError(null);
     setIsOpen(true);
   };
 
@@ -163,12 +161,11 @@ export function StoreOwnerSelector({
     const candidateId = pendingUser?.id ?? '';
     const parsed = storeOwnerSelectionSchema.safeParse({ ownerUid: candidateId });
     if (!parsed.success) {
-      setValidationError(
+      toast.warning(
         parsed.error.issues[0]?.message ?? 'Veuillez sélectionner un utilisateur valide.'
       );
       return;
     }
-    setValidationError(null);
     setSelectedUser(pendingUser);
     onValueChange(parsed.data.ownerUid);
     setIsOpen(false);
@@ -239,22 +236,11 @@ export function StoreOwnerSelector({
 
             {/* Error state */}
             {error && (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 flex items-center justify-between gap-3 text-sm text-destructive">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="size-4 shrink-0" />
-                  <span>{error}</span>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={loadEligibleUsers}
-                  className="shrink-0 gap-1.5"
-                >
-                  <RefreshCw className="size-3.5" />
-                  Réessayer
-                </Button>
-              </div>
+              <LoadErrorState
+                compact
+                title="Impossible de charger les utilisateurs éligibles"
+                onRetry={loadEligibleUsers}
+              />
             )}
 
             {/* Loading state */}
@@ -289,7 +275,6 @@ export function StoreOwnerSelector({
                       type="button"
                       onClick={() => {
                         setPendingUser(user);
-                        setValidationError(null);
                       }}
                       className={`w-full text-left p-3 flex items-center justify-between gap-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         isSelected ? 'bg-primary/10' : 'hover:bg-muted/50'
@@ -369,8 +354,6 @@ export function StoreOwnerSelector({
                 </div>
               </div>
             )}
-
-            {validationError && <p className="text-destructive text-xs">{validationError}</p>}
           </div>
 
           <DialogFooter className="pt-2">

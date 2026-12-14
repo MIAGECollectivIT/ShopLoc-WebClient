@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { getStores } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import type { Store } from '@/types/store';
 import { Building2, Store as StoreIcon, Loader2, AlertCircle, RotateCw } from 'lucide-react';
 
@@ -42,6 +43,9 @@ export function PickupLocationSelect({
       setStores(data);
     } catch {
       setHasError(true);
+      toast.warning('Impossible de charger la liste des commerces partenaires.', {
+        id: 'pickup-locations-load-error',
+      });
     } finally {
       setIsLoading(false);
     }

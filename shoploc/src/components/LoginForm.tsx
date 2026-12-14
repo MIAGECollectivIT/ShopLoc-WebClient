@@ -32,6 +32,7 @@ import {
   Smartphone,
   ShieldCheck,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export function LoginForm() {
   const { isAuthenticated, user: authUser, isLoading } = useAuth();
@@ -67,11 +68,7 @@ export function LoginForm() {
       setLoggedInUser(user);
       toast.success(`Bienvenue ${user.firstName || user.email} !`);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Une erreur inattendue est survenue lors de la connexion.'
-      );
+      toast.error(getErrorMessage(err, 'Une erreur inattendue est survenue lors de la connexion.'));
     }
   };
 

@@ -6,6 +6,8 @@ import type {
   AddToCartPayload,
 } from '@/types/cart';
 
+import { toast } from '@/lib/toast';
+
 export const CART_STORAGE_KEY = 'shoploc_cart';
 export const CART_UPDATED_EVENT = 'shoploc-cart-updated';
 
@@ -45,8 +47,11 @@ function writeLocalStorage(items: CartItem[]): void {
   if (!isBrowser) return;
   try {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
-  } catch (error) {
-    console.error('[ShopLoc Cart] Erreur lors de l’écriture dans le LocalStorage:', error);
+  } catch {
+    toast.warning('Impossible de sauvegarder votre panier localement.', {
+      id: 'cart-storage-error',
+      description: 'Vérifiez les paramètres de stockage de votre navigateur.',
+    });
   }
 }
 

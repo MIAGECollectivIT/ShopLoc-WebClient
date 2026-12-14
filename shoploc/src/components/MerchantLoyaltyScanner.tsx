@@ -23,6 +23,7 @@ import type { PhysicalSaleResponse } from '@/types/sales';
 import type { PhysicalGiftRedemptionResponse } from '@/types/gift';
 import { QrCode, Keyboard, Camera, Sparkles, Store } from 'lucide-react';
 import { cn } from 'cn';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface MerchantLoyaltyScannerProps {
   storeUid: string;
@@ -79,10 +80,10 @@ export function MerchantLoyaltyScanner({
       setCashierStep('customer');
       toast.success(`Client ${customer.firstName} ${customer.lastNameMasked} identifié.`);
     } catch (err: unknown) {
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : "Erreur inattendue lors de l'identification du client.";
+      const errorMessage = getErrorMessage(
+        err,
+        "Erreur inattendue lors de l'identification du client."
+      );
       toast.error('Échec de la reconnaissance', { description: errorMessage });
     } finally {
       isIdentifyingRef.current = false;

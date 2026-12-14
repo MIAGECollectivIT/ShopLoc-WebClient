@@ -77,8 +77,13 @@ export function CartPageView() {
   const [authRequiredPrompt, setAuthRequiredPrompt] = React.useState(false);
   const [offerPreview, setOfferPreview] = React.useState<OfferEvaluationResult | null>(null);
 
+  const redirectTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
   React.useEffect(() => {
     setMounted(true);
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
   }, []);
 
   React.useEffect(() => {
@@ -109,7 +114,12 @@ export function CartPageView() {
         if (!cancelled) setOfferPreview(res);
       })
       .catch(() => {
-        if (!cancelled) setOfferPreview(null);
+        if (!cancelled) {
+          setOfferPreview(null);
+          toast.warning('Impossible de calculer les remises promotionnelles pour le moment.', {
+            id: 'cart-offers-preview-error',
+          });
+        }
       });
     return () => {
       cancelled = true;
@@ -212,7 +222,10 @@ export function CartPageView() {
             }
           }
         } catch {
-          // If store products cannot be reached, allow proceeding if local stock holds
+          toast.warning(
+            `Impossible de vérifier le stock en temps réel pour ${group.storeName}. La validation finale aura lieu à la création de la commande.`,
+            { id: `cart-stock-check-error-${group.storeUid}` }
+          );
         }
       }
 
@@ -257,14 +270,13 @@ export function CartPageView() {
       });
 
       // Forward to checkout summary & payment screen using route path /checkout/:id (like /stores/:id)
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         window.location.href = ROUTES.checkout.detail(createdOrder.uid);
       }, 600);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de créer la commande. Veuillez vérifier votre connexion et réessayer.'
+      toast.fromError(
+        err,
+        'Impossible de créer la commande. Veuillez vérifier votre connexion et réessayer.'
       );
     } finally {
       setIsValidating(false);
@@ -359,6 +371,7 @@ export function CartPageView() {
             onClick={() => {
               if (confirm('Êtes-vous sûr de vouloir vider l’ensemble de votre panier ?')) {
                 clear();
+                toast.info('Votre panier a été vidé.');
               }
             }}
             className="text-xs gap-1.5 text-muted-foreground hover:text-destructive hover:border-destructive/40"
@@ -462,6 +475,7 @@ export function CartPageView() {
                       onClick={() => {
                         if (confirm(`Retirer tous les articles de ${group.storeName} ?`)) {
                           clearStore(group.storeUid);
+                          toast.info(`Articles de ${group.storeName} retirés du panier.`);
                         }
                       }}
                       title="Vider les articles de cette boutique"

@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { AlertTriangle, CalendarClock, CheckCircle2, Loader2, Mail, Sparkles } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface ValidateOrderPickupDialogProps {
   open: boolean;
@@ -136,9 +137,10 @@ export function ValidateOrderPickupDialog({
       onOpenChange(false);
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : "Impossible d'enregistrer la date limite de retrait. Veuillez réessayer."
+        getErrorMessage(
+          err,
+          "Impossible d'enregistrer la date limite de retrait. Veuillez réessayer."
+        )
       );
     } finally {
       setIsSubmitting(false);

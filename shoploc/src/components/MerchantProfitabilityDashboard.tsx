@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Area, AreaChart, CartesianGrid, Legend, XAxis, YAxis } from 'recharts';
 import { getStoreProfitability } from '@/lib/api/observability';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import type {
   ProfitabilityDailyPoint,
   ProfitabilityPeriod,
@@ -19,7 +20,6 @@ import {
   type ChartConfig,
 } from '@/components/ui/chart';
 import {
-  AlertCircle,
   Award,
   Calendar,
   Coins,
@@ -31,6 +31,7 @@ import {
   Trash2,
   TrendingUp,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface MerchantProfitabilityDashboardProps {
   storeUid: string;
@@ -333,10 +334,7 @@ export function MerchantProfitabilityDashboard({
       const response = await getStoreProfitability(storeUid, period);
       setData(response);
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger le tableau de bord de rentabilité.';
+      const msg = getErrorMessage(err, 'Impossible de charger le tableau de bord de rentabilité.');
       setError(msg);
       toast.error(msg, {
         id: `merchant-profitability-error-${storeUid}`,
@@ -579,23 +577,11 @@ export function MerchantProfitabilityDashboard({
 
   if (error) {
     return (
-      <Card className="border-destructive/40 bg-destructive/5">
-        <CardContent className="p-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 text-destructive">
-            <AlertCircle className="size-5 shrink-0" />
-            <p className="text-sm font-medium">{error}</p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void fetchProfitability()}
-          >
-            <RefreshCw className="size-4 mr-1.5" />
-            Réessayer
-          </Button>
-        </CardContent>
-      </Card>
+      <LoadErrorState
+        compact
+        title="Impossible de charger l'analyse de rentabilité"
+        onRetry={() => void fetchProfitability()}
+      />
     );
   }
 

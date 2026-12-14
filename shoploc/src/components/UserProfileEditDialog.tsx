@@ -94,11 +94,13 @@ export function UserProfileEditDialog({
         birthDate: values.birthDate.trim(),
       });
 
-      toast.success('Profil mis à jour avec succès.', { id: 'user-profile-updated' });
+      toast.success(
+        `Le compte de ${updated.firstName} ${updated.lastName} a été mis à jour avec succès.`
+      );
       onSuccess?.(updated);
       onOpenChange(false);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Erreur lors de la mise à jour du profil.');
+      toast.fromError(err, 'Erreur lors de la mise à jour du profil.');
     }
   };
 

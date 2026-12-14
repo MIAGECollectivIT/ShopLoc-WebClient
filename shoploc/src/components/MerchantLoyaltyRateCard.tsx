@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { loyaltyRateSchema, calculateSimulatedPoints } from '@/lib/validation/loyalty';
 import { getStoreLoyaltyRate, updateStoreLoyaltyRate } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import type { MerchantLoyaltyRate } from '@/types/loyalty';
 import {
   Coins,
@@ -21,11 +22,11 @@ import {
   Calculator,
   Save,
   RotateCcw,
-  AlertTriangle,
   Loader2,
   TrendingUp,
   Info,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface MerchantLoyaltyRateCardProps {
   storeUid: string;
@@ -64,7 +65,7 @@ export function MerchantLoyaltyRateCard({
       setEuroAmount(Number(data.euroAmount).toFixed(2));
       setPointsReward(String(data.pointsReward));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erreur lors du chargement du barème';
+      const msg = getErrorMessage(err, 'Erreur lors du chargement du barème');
       setLoadError(msg);
       toast.error(msg, {
         id: `merchant-loyalty-rate-load-${storeUid}`,
@@ -129,7 +130,7 @@ export function MerchantLoyaltyRateCard({
       toast.success('Barème de fidélité enregistré et appliqué avec succès !');
       onRateUpdated?.(updated);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Erreur lors de l'enregistrement du barème";
+      const msg = getErrorMessage(err, "Erreur lors de l'enregistrement du barème");
       toast.error(msg);
     } finally {
       setIsSubmitting(false);
@@ -161,15 +162,7 @@ export function MerchantLoyaltyRateCard({
 
   if (loadError) {
     return (
-      <Card className="border-destructive/30 bg-destructive/5">
-        <CardContent className="py-8 flex flex-col items-center justify-center space-y-3 text-center">
-          <AlertTriangle className="size-8 text-destructive" />
-          <p className="text-sm font-medium text-destructive">{loadError}</p>
-          <Button variant="outline" size="sm" onClick={fetchRate} className="gap-1.5">
-            <RotateCcw className="size-4" /> Réessayer
-          </Button>
-        </CardContent>
-      </Card>
+      <LoadErrorState title="Impossible de charger le barème de fidélité" onRetry={fetchRate} />
     );
   }
 

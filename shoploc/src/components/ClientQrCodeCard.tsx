@@ -27,6 +27,13 @@ export function ClientQrCodeCard({ clientCode, userName, className }: ClientQrCo
   const [isLoading, setIsLoading] = React.useState(true);
   const [copied, setCopied] = React.useState(false);
   const [isZoomOpen, setIsZoomOpen] = React.useState(false);
+  const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   React.useEffect(() => {
     if (!clientCode || !clientCode.trim()) {
@@ -56,10 +63,15 @@ export function ClientQrCodeCard({ clientCode, userName, className }: ClientQrCo
           setIsLoading(false);
         }
       })
-      .catch((err) => {
-        console.error('Erreur lors de la génération du QR Code:', err);
+      .catch(() => {
         if (isMounted) {
           setIsLoading(false);
+          toast.error(
+            'Impossible de générer le QR code. Utilisez votre code client alphanumérique.',
+            {
+              id: 'client-qr-generation-error',
+            }
+          );
         }
       });
 
@@ -74,7 +86,8 @@ export function ClientQrCodeCard({ clientCode, userName, className }: ClientQrCo
       await navigator.clipboard.writeText(clientCode.trim());
       setCopied(true);
       toast.success('Code client copié dans le presse-papiers.');
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error('Impossible de copier le code client.');
     }

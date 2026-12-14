@@ -26,6 +26,8 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
+import { getErrorMessage } from '@/lib/errors';
 
 interface MerchantOffersDashboardProps {
   storeUid: string;
@@ -51,6 +53,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
   const [offers, setOffers] = React.useState<StoreOffer[]>([]);
   const [products, setProducts] = React.useState<Product[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [hasLoadError, setHasLoadError] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
 
   const [showForm, setShowForm] = React.useState(false);
@@ -59,6 +62,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
+    setHasLoadError(false);
     try {
       const [offersData, productsData] = await Promise.all([
         getStoreOffers(storeUid, true),
@@ -67,7 +71,8 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
       setOffers(offersData);
       setProducts(productsData);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erreur lors du chargement des offres', {
+      setHasLoadError(true);
+      toast.fromError(err, 'Erreur lors du chargement des offres.', {
         id: `merchant-offers-load-error-${storeUid}`,
         action: { label: 'Réessayer', onClick: () => void loadData() },
       });
@@ -144,9 +149,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
       );
       await loadData();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'offre"
-      );
+      toast.error(getErrorMessage(err, "Erreur lors de l'enregistrement de l'offre"));
     } finally {
       setSubmitting(false);
     }
@@ -173,7 +176,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
       );
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Impossible de modifier l'état de l'offre");
+      toast.error(getErrorMessage(err, "Impossible de modifier l'état de l'offre"));
     }
   };
 
@@ -183,7 +186,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
       toast.success('Offre supprimée avec succès.');
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Impossible de supprimer l'offre");
+      toast.error(getErrorMessage(err, "Impossible de supprimer l'offre"));
     }
   };
 
@@ -462,6 +465,11 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />
         </div>
+      ) : hasLoadError ? (
+        <LoadErrorState
+          title="Impossible de charger les offres promotionnelles"
+          onRetry={() => void loadData()}
+        />
       ) : offers.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center text-sm text-muted-foreground">

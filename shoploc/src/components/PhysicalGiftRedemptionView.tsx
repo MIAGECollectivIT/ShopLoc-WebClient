@@ -29,7 +29,6 @@ import {
   ShieldCheck,
   Store,
   ArrowLeft,
-  AlertCircle,
   Loader2,
   RefreshCw,
   Search,
@@ -37,6 +36,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface PhysicalGiftRedemptionViewProps {
   storeUid: string;
@@ -88,10 +89,7 @@ export function PhysicalGiftRedemptionView({
       const items = await getStoreGifts(storeUid, false);
       setGifts(items);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger les cadeaux fidélité du commerce.';
+      const msg = getErrorMessage(err, 'Impossible de charger les cadeaux fidélité du commerce.');
       setGiftsError(msg);
       toast.error(msg, {
         id: `physical-gifts-load-error-${storeUid}`,
@@ -109,10 +107,7 @@ export function PhysicalGiftRedemptionView({
       const balance = await getCustomerPointsBalanceForMerchant(customerLookupId);
       setCustomerPoints(balance);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Impossible de récupérer le solde de points du client.';
+      const msg = getErrorMessage(err, 'Impossible de récupérer le solde de points du client.');
       setPointsError(msg);
       toast.error(msg, { id: 'physical-gifts-points-error' });
     } finally {
@@ -249,9 +244,7 @@ export function PhysicalGiftRedemptionView({
       setIsConfirmDialogOpen(true);
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de vérifier le solde du client avant confirmation.'
+        getErrorMessage(err, 'Impossible de vérifier le solde du client avant confirmation.')
       );
     } finally {
       setIsVerifyingBalance(false);
@@ -285,9 +278,7 @@ export function PhysicalGiftRedemptionView({
       toast.success('Remise des cadeaux fidélité validée avec succès !');
       onSuccess(response);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Erreur lors de la validation de la remise de lots.'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la validation de la remise de lots.'));
       setIsConfirmDialogOpen(false);
     } finally {
       setIsSubmitting(false);
@@ -500,14 +491,10 @@ export function PhysicalGiftRedemptionView({
           ))}
         </div>
       ) : giftsError ? (
-        <Card className="p-8 text-center border-destructive/20 space-y-3">
-          <AlertCircle className="size-8 text-destructive mx-auto" />
-          <p className="text-sm font-medium text-destructive">{giftsError}</p>
-          <Button type="button" variant="outline" size="sm" onClick={loadGifts} className="gap-1.5">
-            <RefreshCw className="size-3.5" />
-            <span>Réessayer</span>
-          </Button>
-        </Card>
+        <LoadErrorState
+          title="Impossible de charger les cadeaux fidélité du commerce"
+          onRetry={loadGifts}
+        />
       ) : gifts.length === 0 ? (
         <Empty className="border border-border rounded-xl bg-card p-12">
           <EmptyHeader>

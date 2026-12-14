@@ -6,6 +6,7 @@ import type { Store } from '@/types/store';
 import { StoreCard } from '@/components/StoreCard';
 import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
 import { Button } from '@/components/ui/button';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import {
   Empty,
   EmptyHeader,
@@ -14,13 +15,7 @@ import {
   EmptyDescription,
 } from '@/components/ui/empty';
 import { ROUTES } from '@/config/routes';
-import {
-  Store as StoreIcon,
-  PlusCircle,
-  AlertCircle,
-  ClipboardList,
-  RefreshCw,
-} from 'lucide-react';
+import { Store as StoreIcon, PlusCircle, ClipboardList } from 'lucide-react';
 
 export function MerchantStoresList() {
   const { user, role, isAuthenticated, isLoading: authLoading } = useAuth();
@@ -84,16 +79,7 @@ export function MerchantStoresList() {
 
   if (error) {
     return (
-      <div className="border border-destructive/50 bg-destructive/10 p-4 text-destructive space-y-3 rounded-lg">
-        <div className="flex items-center gap-2 font-medium">
-          <AlertCircle className="size-4 shrink-0" />
-          <p className="text-sm">{error}</p>
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={retry} className="gap-1.5">
-          <RefreshCw className="size-3.5" />
-          <span>Réessayer</span>
-        </Button>
-      </div>
+      <LoadErrorState compact title="Impossible de charger vos établissements" onRetry={retry} />
     );
   }
 

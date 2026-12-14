@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Keyboard, QrCode } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface LoyaltyScanDialogProps {
   open: boolean;
@@ -79,11 +80,7 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
         window.location.assign(ROUTES.storeScan(selectedStore.uid, parsed.data));
       } catch (err: unknown) {
         isBusyRef.current = false;
-        toast.error(
-          err instanceof Error
-            ? err.message
-            : "Erreur inattendue lors de l'identification du client."
-        );
+        toast.error(getErrorMessage(err, "Erreur inattendue lors de l'identification du client."));
       } finally {
         setIsIdentifying(false);
       }

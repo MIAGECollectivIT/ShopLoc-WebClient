@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import { getOrderByReference, updateOrderStatus, getWallet, debitWallet } from '@/lib/api';
 import { PaymentSimulatorCard } from '@/components/PaymentSimulatorCard';
 import { ROUTES } from '@/config/routes';
+import { getErrorMessage } from '@/lib/errors';
 import { toast } from '@/lib/toast';
 import type { OrderResponse } from '@/types/order';
 import type { PaymentAuthorizationResponse } from '@/types/payment';
@@ -105,6 +106,10 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
             setWalletBalance(walletData.balance);
           } catch {
             setWalletBalance(0);
+            toast.warning('Solde du portefeuille momentanément indisponible.', {
+              id: 'checkout-wallet-load-error',
+              description: 'Vous pouvez tout de même régler votre commande par carte bancaire.',
+            });
           } finally {
             setLoadingWallet(false);
           }
@@ -113,7 +118,9 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
         }
       })
       .catch((err: unknown) => {
-        setLoadError(err instanceof Error ? err.message : 'Impossible de récupérer la commande');
+        const msg = getErrorMessage(err, 'Impossible de récupérer la commande.');
+        setLoadError(msg);
+        toast.error(msg, { id: 'checkout-order-load-error' });
         setLoadingWallet(false);
       })
       .finally(() => {
@@ -195,11 +202,7 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
       });
       window.location.href = ROUTES.orderConfirmation.detail(order.uid);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Erreur lors de la confirmation de votre commande cadeau'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la confirmation de votre commande cadeau'));
       setIsProcessingPayment(false);
     }
   };
@@ -267,9 +270,7 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
       // 5. Redirect to final order confirmation view
       window.location.href = ROUTES.orderConfirmation.detail(order.uid);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Erreur lors du règlement avec votre portefeuille'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors du règlement avec votre portefeuille'));
       setIsProcessingPayment(false);
     }
   };
@@ -332,9 +333,7 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
       // 5. Redirect to the final order confirmation & recap view
       window.location.href = ROUTES.orderConfirmation.detail(order.uid);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Erreur lors de la validation finale du règlement'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la validation finale du règlement'));
       setIsProcessingPayment(false);
     }
   };

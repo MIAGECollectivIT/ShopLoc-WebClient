@@ -32,6 +32,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { cn } from 'cn';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface PhysicalCheckoutFormProps {
   storeUid: string;
@@ -155,8 +156,7 @@ export function PhysicalCheckoutForm({
       toast.success('Encaissement enregistré avec succès !');
       onSuccess(response);
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'encaissement.";
+      const message = getErrorMessage(err, "Erreur lors de l'enregistrement de l'encaissement.");
       toast.error(message);
     } finally {
       setIsSubmitting(false);

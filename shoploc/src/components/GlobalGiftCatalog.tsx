@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import {
   Empty,
   EmptyHeader,
@@ -29,16 +30,7 @@ import { CatalogPaginationBar } from './CatalogPaginationBar';
 import { VfpPrivilegesBanner } from './VfpPrivilegesBanner';
 import { VfpBenefitsDialog } from './VfpBenefitsDialog';
 import { VfpPermanentBenefitCards } from './VfpPermanentBenefitCards';
-import {
-  Gift,
-  Search,
-  AlertCircle,
-  Coins,
-  Store as StoreIcon,
-  Sparkles,
-  ArrowRight,
-  Crown,
-} from 'lucide-react';
+import { Gift, Search, Coins, Store as StoreIcon, Sparkles, ArrowRight, Crown } from 'lucide-react';
 
 const SELECT_CLASS =
   'h-9 text-xs px-2.5 py-1 rounded-md border border-border bg-background text-foreground shadow-xs focus:ring-1 focus:ring-ring outline-none';
@@ -507,13 +499,7 @@ export function GlobalGiftCatalog() {
         {isLoading ? (
           <GiftSkeletonGrid count={pageSize} />
         ) : error ? (
-          <Card className="p-8 text-center border-destructive/20 space-y-3">
-            <AlertCircle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button variant="outline" size="sm" onClick={retry}>
-              Réessayer
-            </Button>
-          </Card>
+          <LoadErrorState title="Impossible de charger le catalogue cadeaux" onRetry={retry} />
         ) : gifts.length === 0 && !hasActiveFilters ? (
           <Empty className="bg-card">
             <EmptyHeader>

@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Keyboard, Loader2, PackageCheck, QrCode } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface ConfirmOrderPickupDialogProps {
   open: boolean;
@@ -58,7 +59,12 @@ export function ConfirmOrderPickupDialog({
 
       const parsed = confirmPickupCodeSchema.safeParse({ pickupCode: rawCode });
       if (!parsed.success) {
-        setFieldError(parsed.error.issues[0]?.message ?? 'Code de retrait invalide');
+        const msg = parsed.error.issues[0]?.message ?? 'Code de retrait invalide.';
+        if (mode === 'manual') {
+          setFieldError(msg);
+        } else {
+          toast.error(msg);
+        }
         return;
       }
 
@@ -72,14 +78,12 @@ export function ConfirmOrderPickupDialog({
         onConfirmed(updated);
         onOpenChange(false);
       } catch (err: unknown) {
-        toast.error(
-          err instanceof Error ? err.message : 'Impossible de confirmer le retrait en boutique.'
-        );
+        toast.error(getErrorMessage(err, 'Impossible de confirmer le retrait en boutique.'));
       } finally {
         setIsSubmitting(false);
       }
     },
-    [order, isSubmitting, store.uid, onConfirmed, onOpenChange]
+    [order, isSubmitting, store.uid, onConfirmed, onOpenChange, mode]
   );
 
   const handleFormSubmit = React.useCallback(

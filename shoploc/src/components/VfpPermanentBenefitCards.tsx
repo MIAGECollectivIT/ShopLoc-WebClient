@@ -21,6 +21,7 @@ import {
   ParkingSquare,
   Ticket,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface VfpPermanentBenefitCardsProps {
   isAuthenticated: boolean;
@@ -105,7 +106,7 @@ export function VfpPermanentBenefitCards({
       await loadEligibility();
       toast.success(`Stationnement gratuit (20 min) activé pour ${plate} !`);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Impossible d'activer le stationnement.");
+      toast.error(getErrorMessage(err, "Impossible d'activer le stationnement."));
     } finally {
       setSubmitting(null);
     }
@@ -118,9 +119,7 @@ export function VfpPermanentBenefitCards({
       await loadEligibility();
       toast.success('Titre de transport gratuit (1h) activé !');
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : "Impossible d'activer le ticket de transport."
-      );
+      toast.error(getErrorMessage(err, "Impossible d'activer le ticket de transport."));
     } finally {
       setSubmitting(null);
     }
