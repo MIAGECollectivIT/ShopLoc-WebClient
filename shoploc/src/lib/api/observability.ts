@@ -160,3 +160,48 @@ export async function getAdminDecisionSupport(
 
   return (await response.json()) as AdminDecisionSupportResponse;
 }
+
+export type CsvExportType = 'SALES' | 'SHOPS' | 'USERS';
+export type CsvSeparator = ';' | ',';
+
+export interface AdminCsvExportParams {
+  type: CsvExportType;
+  from: string;
+  to: string;
+  separator?: CsvSeparator;
+}
+
+export async function downloadAdminCsvExport({
+  type,
+  from,
+  to,
+  separator = ';',
+}: AdminCsvExportParams): Promise<string> {
+  const params = new URLSearchParams({ type, from, to, separator });
+  const endpoint = getApiEndpoint(`/v1/observability/admin/export/csv?${params.toString()}`);
+
+  const response = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: { Accept: 'text/csv; charset=utf-8' },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Impossible de générer l'export CSV (${response.status}).`);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename =
+    match?.[1] ?? `shoploc-${type === 'USERS' ? 'users' : 'sales'}-${from}_${to}.csv`;
+
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+  return filename;
+}

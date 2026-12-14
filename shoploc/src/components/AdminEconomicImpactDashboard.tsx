@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdminCsvExportBar } from '@/components/AdminCsvExportBar';
 
 function formatEur(value: number): string {
   return new Intl.NumberFormat('fr-FR', {
@@ -441,6 +442,8 @@ export function AdminEconomicImpactDashboard() {
                 )}
               </CardContent>
             </Card>
+
+            <AdminCsvExportBar defaultFrom={from} defaultTo={to} />
           </>
         )
       )}
