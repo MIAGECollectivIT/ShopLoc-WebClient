@@ -1023,6 +1023,8 @@ export async function getNotificationPreferences(
   const raw = (await res.json()) as Record<string, unknown>;
   return {
     stockAlertsEnabled: raw.stockAlertsEnabled !== false,
+    marketingEmailsEnabled: raw.marketingEmailsEnabled !== false,
+    inAppPromotionsEnabled: raw.inAppPromotionsEnabled !== false,
   };
 }
 
@@ -1053,6 +1055,8 @@ export async function updateNotificationPreferences(
   const raw = (await res.json()) as Record<string, unknown>;
   return {
     stockAlertsEnabled: raw.stockAlertsEnabled !== false,
+    marketingEmailsEnabled: raw.marketingEmailsEnabled !== false,
+    inAppPromotionsEnabled: raw.inAppPromotionsEnabled !== false,
   };
 }
 
@@ -1079,4 +1083,29 @@ export async function unsubscribeStockAlerts(
   }
 
   return (await res.json()) as { status: string };
+}
+
+export async function unsubscribeMarketingEmails(
+  userId: string,
+  token: string
+): Promise<{ status: string; message?: string }> {
+  const endpoint = getUsersApiEndpoint(
+    `/v1/users/${encodeURIComponent(userId)}/marketing-emails/unsubscribe`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => null);
+    throw new Error(
+      errorBody?.message || `Lien de désinscription invalide ou expiré (HTTP ${res.status})`
+    );
+  }
+
+  return (await res.json()) as { status: string; message?: string };
 }

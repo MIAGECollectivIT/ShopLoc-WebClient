@@ -12,6 +12,7 @@ import {
   Gift,
   ShieldCheck,
   Settings,
+  Megaphone,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { LucideProps } from 'lucide-react';
@@ -118,6 +119,11 @@ export const ROUTES = {
     path: '/admin/settings',
     label: 'Configuration Système',
     icon: Settings,
+  },
+  adminCampaigns: {
+    path: '/admin/campaigns',
+    label: 'Campagnes Promotionnelles',
+    icon: Megaphone,
   },
 } as const;
 

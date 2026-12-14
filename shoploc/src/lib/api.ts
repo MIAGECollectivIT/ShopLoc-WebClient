@@ -9,3 +9,4 @@ export * from './api/stores';
 export * from './api/loyalty';
 export * from './api/sales';
 export * from './api/observability';
+export * from './api/campaigns';

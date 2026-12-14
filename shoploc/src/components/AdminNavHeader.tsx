@@ -1,10 +1,10 @@
 import { cn } from 'cn';
 import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/button';
-import { Users, Store, ShieldCheck, Settings } from 'lucide-react';
+import { Users, Store, ShieldCheck, Settings, Megaphone } from 'lucide-react';
 
 interface AdminNavHeaderProps {
-  activeNav: 'users' | 'stores' | 'settings';
+  activeNav: 'users' | 'stores' | 'settings' | 'campaigns';
 }
 
 export function AdminNavHeader({ activeNav }: AdminNavHeaderProps) {
@@ -81,6 +81,19 @@ export function AdminNavHeader({ activeNav }: AdminNavHeaderProps) {
         >
           <Settings className="size-4" />
           <span>Paramètres & Notifications</span>
+        </a>
+
+        <a
+          href={ROUTES.adminCampaigns.path}
+          className={cn(
+            'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            activeNav === 'campaigns'
+              ? 'bg-background text-foreground shadow-sm font-semibold'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <Megaphone className="size-4" />
+          <span>Campagnes</span>
         </a>
       </nav>
     </div>

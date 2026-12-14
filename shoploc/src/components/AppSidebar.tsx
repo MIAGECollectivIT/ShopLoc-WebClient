@@ -42,6 +42,7 @@ import {
   LogIn,
   PlusCircle,
   IdCard,
+  Megaphone,
   Store as StoreIcon,
   QrCode,
   CreditCard,
@@ -287,14 +288,14 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
             <>
               <SidebarSeparator />
               <SidebarGroup>
-                <SidebarGroupLabel className="text-primary font-semibold">
+                <SidebarGroupLabel className="text-red-600 dark:text-red-400 font-semibold">
                   Administration
                 </SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     <SidebarMenuItem>
                       <SidebarMenuButton render={<a href={ROUTES.adminDashboard.path} />}>
-                        <ShieldCheck className="size-4 text-primary" />
+                        <ShieldCheck className="size-4 text-red-600 dark:text-red-400" />
                         <span className="font-medium text-foreground">
                           Comptes &amp; Partenaires
                         </span>
@@ -302,20 +303,26 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
                     </SidebarMenuItem>
                     <SidebarMenuItem>
                       <SidebarMenuButton render={<a href={ROUTES.adminStores.path} />}>
-                        <StoreIcon className="size-4 text-primary" />
+                        <StoreIcon className="size-4 text-red-600 dark:text-red-400" />
                         <span className="font-medium text-foreground">Gestion Commerces</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                     <SidebarMenuItem>
                       <SidebarMenuButton render={<a href={ROUTES.createStore.path} />}>
-                        <PlusCircle className="size-4 text-primary" />
+                        <PlusCircle className="size-4 text-red-600 dark:text-red-400" />
                         <span className="font-medium text-foreground">Nouveau commerce</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                     <SidebarMenuItem>
                       <SidebarMenuButton render={<a href={ROUTES.adminSettings.path} />}>
-                        <Settings className="size-4 text-primary" />
+                        <Settings className="size-4 text-red-600 dark:text-red-400" />
                         <span className="font-medium text-foreground">Configuration Système</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton render={<a href={ROUTES.adminCampaigns.path} />}>
+                        <Megaphone className="size-4 text-red-600 dark:text-red-400" />
+                        <span className="font-medium text-foreground">Campagnes</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   </SidebarMenu>
