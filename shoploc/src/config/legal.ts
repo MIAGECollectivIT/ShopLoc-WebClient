@@ -1,4 +1,4 @@
-export const DPO_EMAIL = 'dpo@collectivIT.fr';
+export const DPO_EMAIL = 'shoploc.dpo@gmail.com';
 
 const DPO_SUBJECT = 'Demande RGPD — Données personnelles';
 
