@@ -172,6 +172,80 @@ export interface StoreOpenStatus {
   badgeVariant: 'open' | 'closed' | 'absent';
 }
 
+function parseTimeToMinutes(timeStr: string): { hours: number; minutes: number } | null {
+  const [hStr, mStr] = timeStr.split(':');
+  const hours = Number.parseInt(hStr ?? '', 10);
+  const minutes = Number.parseInt(mStr ?? '', 10);
+  if (
+    !Number.isFinite(hours) ||
+    !Number.isFinite(minutes) ||
+    hours < 0 ||
+    hours > 23 ||
+    minutes < 0 ||
+    minutes > 59
+  ) {
+    return null;
+  }
+  return { hours, minutes };
+}
+
+/**
+ * Finds the next opening Date strictly after `now` within the next 7 days.
+ */
+export function getNextOpeningDate(schedule: DaySchedule[], now: Date = new Date()): Date | null {
+  for (let offset = 0; offset <= 7; offset++) {
+    const candidateDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const dayIndex = candidateDate.getDay();
+    const target = DAYS_ORDER.find((d) => d.dayIndex === dayIndex);
+    const daySchedule = target
+      ? schedule.find((item) => item.day.toLowerCase() === target.day.toLowerCase())
+      : undefined;
+
+    if (!daySchedule || !daySchedule.open) {
+      continue;
+    }
+
+    const parsedStart = parseTimeToMinutes(daySchedule.start);
+    if (!parsedStart) {
+      continue;
+    }
+
+    const openDate = new Date(
+      candidateDate.getFullYear(),
+      candidateDate.getMonth(),
+      candidateDate.getDate(),
+      parsedStart.hours,
+      parsedStart.minutes,
+      0,
+      0
+    );
+
+    if (openDate.getTime() > now.getTime()) {
+      return openDate;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Formats a positive millisecond delay into French hours/minutes reopening text.
+ * Examples: "Ouvre dans 1 h 25 min", "Ouvre dans 25 min", "Ouvre dans 2 h".
+ */
+export function formatReopeningDelay(diffMs: number): string {
+  const totalMinutes = Math.max(1, Math.ceil(diffMs / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  if (hours === 0) {
+    return `Ouvre dans ${minutes} min`;
+  }
+  if (minutes === 0) {
+    return `Ouvre dans ${hours} h`;
+  }
+  return `Ouvre dans ${hours} h ${minutes} min`;
+}
+
 /**
  * Calculates current real-time store opening status:
  * 1. Checks absence period.
@@ -248,22 +322,16 @@ export function computeStoreOpenStatus(
     return target && target.day.toLowerCase() === item.day.toLowerCase();
   });
 
-  if (!daySchedule || !daySchedule.open) {
-    return {
-      isOpen: false,
-      isAbsent: false,
-      hasHours: true,
-      label: 'Fermé actuellement',
-      statusText: 'Fermé aujourd’hui',
-      badgeVariant: 'closed',
-    };
-  }
-
   const currentHH = String(now.getHours()).padStart(2, '0');
   const currentMM = String(now.getMinutes()).padStart(2, '0');
   const currentTime = `${currentHH}:${currentMM}`;
 
-  if (currentTime >= daySchedule.start && currentTime < daySchedule.end) {
+  if (
+    daySchedule &&
+    daySchedule.open &&
+    currentTime >= daySchedule.start &&
+    currentTime < daySchedule.end
+  ) {
     return {
       isOpen: true,
       isAbsent: false,
@@ -274,12 +342,19 @@ export function computeStoreOpenStatus(
     };
   }
 
+  const nextOpening = getNextOpeningDate(schedule, now);
+  const statusText = nextOpening
+    ? formatReopeningDelay(nextOpening.getTime() - now.getTime())
+    : daySchedule && daySchedule.open
+      ? `Ouvre à ${daySchedule.start}`
+      : 'Fermé aujourd’hui';
+
   return {
     isOpen: false,
     isAbsent: false,
     hasHours: true,
     label: 'Fermé actuellement',
-    statusText: `Ouvre à ${daySchedule.start}`,
+    statusText,
     badgeVariant: 'closed',
   };
 }

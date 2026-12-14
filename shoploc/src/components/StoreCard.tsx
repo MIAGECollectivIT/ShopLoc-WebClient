@@ -41,12 +41,31 @@ export function StoreCardSkeleton() {
 export function StoreCard({ store, extraHeaderContent, footerActions }: StoreCardProps) {
   const { user, role } = useAuth();
   const resolvedImageUrl = resolveStoreImageUrl(store.url, store.uid);
-  const openStatus = computeStoreOpenStatus(
-    store.openingHours,
-    store.absenceStartDate,
-    store.absenceEndDate,
-    store.absences
+  const [openStatus, setOpenStatus] = React.useState(() =>
+    computeStoreOpenStatus(
+      store.openingHours,
+      store.absenceStartDate,
+      store.absenceEndDate,
+      store.absences
+    )
   );
+
+  React.useEffect(() => {
+    const updateStatus = () => {
+      setOpenStatus(
+        computeStoreOpenStatus(
+          store.openingHours,
+          store.absenceStartDate,
+          store.absenceEndDate,
+          store.absences
+        )
+      );
+    };
+
+    updateStatus();
+    const intervalId = window.setInterval(updateStatus, 30_000);
+    return () => window.clearInterval(intervalId);
+  }, [store.openingHours, store.absenceStartDate, store.absenceEndDate, store.absences]);
 
   const isMyStore =
     role === 'MERCHANT' && Boolean(store.ownerUid && user?.id && store.ownerUid === user.id);
