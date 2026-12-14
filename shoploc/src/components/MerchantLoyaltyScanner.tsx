@@ -16,6 +16,7 @@ import { PhysicalSaleSuccessCard } from '@/components/PhysicalSaleSuccessCard';
 import { PhysicalGiftRedemptionView } from '@/components/PhysicalGiftRedemptionView';
 import { PhysicalGiftSuccessCard } from '@/components/PhysicalGiftSuccessCard';
 import { identifyCustomerByCardNumber } from '@/lib/api';
+import { clientCodeSchema } from '@/lib/validation/clientCode';
 import type { CustomerIdentificationResponse } from '@/types/user';
 import type { PhysicalSaleResponse } from '@/types/sales';
 import type { PhysicalGiftRedemptionResponse } from '@/types/gift';
@@ -25,6 +26,7 @@ import { cn } from 'cn';
 export interface MerchantLoyaltyScannerProps {
   storeUid: string;
   storeName?: string;
+  initialCode?: string;
   className?: string;
 }
 
@@ -42,6 +44,7 @@ type CashierStep =
 export function MerchantLoyaltyScanner({
   storeUid,
   storeName,
+  initialCode,
   className,
 }: MerchantLoyaltyScannerProps) {
   const [activeTab, setActiveTab] = React.useState<'camera' | 'manual'>('camera');
@@ -52,18 +55,27 @@ export function MerchantLoyaltyScanner({
   const [lastGiftReceipt, setLastGiftReceipt] =
     React.useState<PhysicalGiftRedemptionResponse | null>(null);
 
-  const [isLoading, setIsLoading] = React.useState(false);
+  const [isLoading, setIsLoading] = React.useState(Boolean(initialCode));
   const [apiError, setApiError] = React.useState<string | null>(null);
+  const initialLookupTriggeredRef = React.useRef(false);
+  const isIdentifyingRef = React.useRef(false);
 
-  const handleIdentifyCode = async (rawCode: string) => {
-    const cleanCode = rawCode.trim().toUpperCase();
-    if (!cleanCode) return;
+  const handleIdentifyCode = React.useCallback(async (rawCode: string) => {
+    if (isIdentifyingRef.current) return;
 
+    const parsed = clientCodeSchema.safeParse(rawCode);
+    if (!parsed.success) {
+      setApiError(parsed.error.issues[0]?.message ?? 'Code client invalide.');
+      setIsLoading(false);
+      return;
+    }
+
+    isIdentifyingRef.current = true;
     setIsLoading(true);
     setApiError(null);
 
     try {
-      const customer = await identifyCustomerByCardNumber(cleanCode);
+      const customer = await identifyCustomerByCardNumber(parsed.data);
       setIdentifiedCustomer(customer);
       setCashierStep('customer');
     } catch (err: unknown) {
@@ -73,9 +85,16 @@ export function MerchantLoyaltyScanner({
           : "Erreur inattendue lors de l'identification du client.";
       setApiError(errorMessage);
     } finally {
+      isIdentifyingRef.current = false;
       setIsLoading(false);
     }
-  };
+  }, []);
+
+  React.useEffect(() => {
+    if (!initialCode || initialLookupTriggeredRef.current) return;
+    initialLookupTriggeredRef.current = true;
+    void handleIdentifyCode(initialCode);
+  }, [initialCode, handleIdentifyCode]);
 
   const handleStartCheckout = () => {
     setCashierStep('checkout');
@@ -183,105 +202,117 @@ export function MerchantLoyaltyScanner({
       )}
 
       {/* STEP 1: Scan controls and camera / manual input */}
-      {cashierStep === 'scan' && (
-        <Card className="w-full border-border bg-card shadow-md">
-          <CardHeader className="text-center pb-4">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <Badge
-                variant="outline"
-                className="gap-1.5 border-primary/30 text-primary bg-primary/5 text-xs py-0.5"
-              >
-                <Sparkles className="size-3 text-primary" />
-                <span>Identification Pass Caisse</span>
-              </Badge>
+      {cashierStep === 'scan' &&
+        (isLoading && initialCode && !apiError ? (
+          <Card className="w-full border-border bg-card shadow-md">
+            <CardHeader className="space-y-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-7 w-64" />
+              <Skeleton className="h-4 w-80" />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Skeleton className="h-32 w-full rounded-xl" />
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="w-full border-border bg-card shadow-md">
+            <CardHeader className="text-center pb-4">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <Badge
+                  variant="outline"
+                  className="gap-1.5 border-primary/30 text-primary bg-primary/5 text-xs py-0.5"
+                >
+                  <Sparkles className="size-3 text-primary" />
+                  <span>Identification Pass Caisse</span>
+                </Badge>
 
-              {storeName && (
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                  <Store className="size-3.5 text-primary" />
-                  <span className="truncate max-w-[180px]">{storeName}</span>
+                {storeName && (
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+                    <Store className="size-3.5 text-primary" />
+                    <span className="truncate max-w-[180px]">{storeName}</span>
+                  </div>
+                )}
+              </div>
+
+              <CardTitle className="text-xl sm:text-2xl font-bold flex items-center justify-center gap-2 text-foreground">
+                <QrCode className="size-6 text-primary" />
+                <span>Scanner la carte fidélité</span>
+              </CardTitle>
+              <CardDescription className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
+                Scannez le QR code affiché sur le smartphone ou la carte physique du consommateur,
+                ou saisissez son identifiant à 7 caractères.
+              </CardDescription>
+
+              {/* Input Mode Selector (Camera vs Manual) */}
+              <div className="flex items-center justify-center pt-3">
+                <div className="inline-flex items-center p-1 bg-muted rounded-xl border border-border">
+                  <Button
+                    type="button"
+                    variant={activeTab === 'camera' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => {
+                      setActiveTab('camera');
+                      setApiError(null);
+                    }}
+                    className="h-8 text-xs gap-1.5 px-4 rounded-lg"
+                  >
+                    <Camera className="size-3.5" />
+                    <span>Scan Caméra</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant={activeTab === 'manual' ? 'default' : 'ghost'}
+                    size="sm"
+                    onClick={() => {
+                      setActiveTab('manual');
+                      setApiError(null);
+                    }}
+                    className="h-8 text-xs gap-1.5 px-4 rounded-lg"
+                  >
+                    <Keyboard className="size-3.5" />
+                    <span>Saisie Manuelle</span>
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="flex flex-col items-center gap-6 pt-2 pb-6">
+              {/* Global API Error Alert */}
+              {apiError && (
+                <div
+                  className="w-full max-w-sm p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-start gap-2.5"
+                  role="alert"
+                >
+                  <AlertCircle className="size-4 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <span className="font-semibold block">Échec de la reconnaissance</span>
+                    <span className="text-muted-foreground block text-[11px] leading-relaxed">
+                      {apiError}
+                    </span>
+                  </div>
                 </div>
               )}
-            </div>
 
-            <CardTitle className="text-xl sm:text-2xl font-bold flex items-center justify-center gap-2 text-foreground">
-              <QrCode className="size-6 text-primary" />
-              <span>Scanner la carte fidélité</span>
-            </CardTitle>
-            <CardDescription className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
-              Scannez le QR code affiché sur le smartphone ou la carte physique du consommateur, ou
-              saisissez son identifiant à 7 caractères.
-            </CardDescription>
-
-            {/* Input Mode Selector (Camera vs Manual) */}
-            <div className="flex items-center justify-center pt-3">
-              <div className="inline-flex items-center p-1 bg-muted rounded-xl border border-border">
-                <Button
-                  type="button"
-                  variant={activeTab === 'camera' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => {
-                    setActiveTab('camera');
-                    setApiError(null);
-                  }}
-                  className="h-8 text-xs gap-1.5 px-4 rounded-lg"
-                >
-                  <Camera className="size-3.5" />
-                  <span>Scan Caméra</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={activeTab === 'manual' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => {
-                    setActiveTab('manual');
-                    setApiError(null);
-                  }}
-                  className="h-8 text-xs gap-1.5 px-4 rounded-lg"
-                >
-                  <Keyboard className="size-3.5" />
-                  <span>Saisie Manuelle</span>
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-
-          <CardContent className="flex flex-col items-center gap-6 pt-2 pb-6">
-            {/* Global API Error Alert */}
-            {apiError && (
-              <div
-                className="w-full max-w-sm p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-start gap-2.5"
-                role="alert"
-              >
-                <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <span className="font-semibold block">Échec de la reconnaissance</span>
-                  <span className="text-muted-foreground block text-[11px] leading-relaxed">
-                    {apiError}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Tab Viewport */}
-            {activeTab === 'camera' ? (
-              <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
-                <ClientCameraScanner
-                  onScanSuccess={handleIdentifyCode}
-                  isProcessing={isLoading}
+              {/* Tab Viewport */}
+              {activeTab === 'camera' ? (
+                <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+                  <ClientCameraScanner
+                    onScanSuccess={handleIdentifyCode}
+                    isProcessing={isLoading}
+                    className="w-full"
+                  />
+                </React.Suspense>
+              ) : (
+                <ManualClientCodeForm
+                  onSubmitCode={handleIdentifyCode}
+                  isLoading={isLoading}
                   className="w-full"
                 />
-              </React.Suspense>
-            ) : (
-              <ManualClientCodeForm
-                onSubmitCode={handleIdentifyCode}
-                isLoading={isLoading}
-                className="w-full"
-              />
-            )}
-          </CardContent>
-        </Card>
-      )}
+              )}
+            </CardContent>
+          </Card>
+        ))}
     </div>
   );
 }

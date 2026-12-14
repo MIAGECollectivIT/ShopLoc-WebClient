@@ -96,9 +96,15 @@ export function MerchantOrderCard({
                   </Badge>
                 )}
               </div>
-              <CardDescription className="text-xs flex items-center gap-1.5">
+              <CardDescription className="text-xs flex flex-wrap items-center gap-1.5">
                 <Clock className="size-3 shrink-0" />
                 <span>Commandée le {formatDateTimeFr(order.createdAt)}</span>
+                {order.customerEmail && (
+                  <>
+                    <span>&bull;</span>
+                    <span className="font-medium text-foreground/80">{order.customerEmail}</span>
+                  </>
+                )}
               </CardDescription>
             </div>
 

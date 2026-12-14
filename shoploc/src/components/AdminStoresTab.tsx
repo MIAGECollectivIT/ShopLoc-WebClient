@@ -3,6 +3,7 @@ import type { Store as StoreType } from '@/types/store';
 import type { AdminPartnerSummary } from '@/types/partner';
 import { getStores, revokeStore, getAdminPartners } from '@/lib/api';
 import { StoreForm } from '@/components/CreateStoreForm';
+import { PageNumberInput } from '@/components/PageNumberInput';
 import { ROUTES } from '@/config/routes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -643,10 +644,12 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
                   <ChevronLeft className="size-3.5" />
                   Précédent
                 </Button>
-                <span>
-                  Page <strong className="text-foreground">{currentPage}</strong> sur{' '}
-                  <strong className="text-foreground">{totalPages}</strong>
-                </span>
+                <PageNumberInput
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  separator="sur"
+                  onPageSelect={(targetOneBased) => setCurrentPage(targetOneBased)}
+                />
                 <Button
                   variant="outline"
                   size="sm"

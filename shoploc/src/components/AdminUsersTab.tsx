@@ -3,6 +3,7 @@ import type { UserResponse, UserRole } from '@/types/user';
 import { getAdminUsers, unlockAdminUser, restoreAdminUser } from '@/lib/api';
 import { UserProfileEditDialog } from '@/components/UserProfileEditDialog';
 import { AdminRevokeUserModal } from '@/components/AdminRevokeUserModal';
+import { PageNumberInput } from '@/components/PageNumberInput';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -651,10 +652,13 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
                   <ChevronLeft className="size-3.5" />
                   Précédent
                 </Button>
-                <span>
-                  Page <strong className="text-foreground">{page + 1}</strong> sur{' '}
-                  <strong className="text-foreground">{totalPages}</strong>
-                </span>
+                <PageNumberInput
+                  currentPage={page + 1}
+                  totalPages={totalPages}
+                  disabled={isLoading}
+                  separator="sur"
+                  onPageSelect={(targetOneBased) => setPage(targetOneBased - 1)}
+                />
                 <Button
                   variant="outline"
                   size="sm"

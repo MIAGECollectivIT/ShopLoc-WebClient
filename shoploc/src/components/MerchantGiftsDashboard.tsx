@@ -15,6 +15,8 @@ import { GiftStockControl } from '@/components/GiftStockControl';
 import { GiftFormDialog } from '@/components/GiftFormDialog';
 import { GiftImage } from '@/components/GiftImage';
 import { VfpBadge } from '@/components/VfpBadge';
+import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
+import { useClientPaginatedList } from '@/hooks/useClientPaginatedList';
 import { getStoreGifts, deleteGift } from '@/lib/api';
 import { type LoyaltyGift, type GiftStockStatus, getGiftStockStatus } from '@/types/gift';
 import {
@@ -150,20 +152,47 @@ export function MerchantGiftsDashboard({
   ).length;
 
   // Filtered gifts list
-  const filteredGifts = gifts.filter((g) => {
-    const matchesSearch =
-      searchQuery.trim() === '' ||
-      g.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (g.description && g.description.toLowerCase().includes(searchQuery.toLowerCase()));
+  const filteredGifts = React.useMemo(
+    () =>
+      gifts.filter((g) => {
+        const matchesSearch =
+          searchQuery.trim() === '' ||
+          g.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (g.description && g.description.toLowerCase().includes(searchQuery.toLowerCase()));
 
-    if (!matchesSearch) return false;
+        if (!matchesSearch) return false;
 
-    if (vfpFilter === 'VFP' && !g.vfpExclusive) return false;
-    if (vfpFilter === 'STANDARD' && g.vfpExclusive) return false;
+        if (vfpFilter === 'VFP' && !g.vfpExclusive) return false;
+        if (vfpFilter === 'STANDARD' && g.vfpExclusive) return false;
 
-    if (stockFilter === 'ALL') return true;
-    return getGiftStockStatus(g.stock) === stockFilter;
+        if (stockFilter === 'ALL') return true;
+        return getGiftStockStatus(g.stock) === stockFilter;
+      }),
+    [gifts, searchQuery, vfpFilter, stockFilter]
+  );
+
+  const listTopRef = React.useRef<HTMLDivElement | null>(null);
+  const {
+    items: paginatedGifts,
+    page,
+    rowsPerPage,
+    totalElements: filteredTotalElements,
+    totalPages,
+    setPage,
+    setRowsPerPage,
+  } = useClientPaginatedList(filteredGifts, {
+    filterKey: `${searchQuery.trim()}:${vfpFilter}:${stockFilter}`,
   });
+
+  const handleBottomPageChange = React.useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [setPage]
+  );
+
+  const showPaginationBars = !isLoading && !error && filteredTotalElements > 0;
 
   return (
     <div className="space-y-6">
@@ -384,146 +413,174 @@ export function MerchantGiftsDashboard({
         </div>
       </div>
 
-      {/* Catalog Listing */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="border border-border rounded-xl p-4 space-y-3 animate-pulse bg-card"
-            >
-              <div className="h-40 bg-muted rounded-lg" />
-              <div className="h-4 bg-muted rounded w-3/4" />
-              <div className="h-3 bg-muted rounded w-1/2" />
-              <div className="h-8 bg-muted rounded" />
+      <div ref={listTopRef} className="space-y-6 scroll-mt-4">
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={filteredTotalElements}
+            rowsPerPage={rowsPerPage}
+            itemLabel="cadeaux"
+            onPageChange={setPage}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+
+        {/* Catalog Listing */}
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="border border-border rounded-xl p-4 space-y-3 animate-pulse bg-card"
+              >
+                <div className="h-40 bg-muted rounded-lg" />
+                <div className="h-4 bg-muted rounded w-3/4" />
+                <div className="h-3 bg-muted rounded w-1/2" />
+                <div className="h-8 bg-muted rounded" />
+              </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
+            <AlertTriangle className="size-8 text-destructive mx-auto" />
+            <p className="text-sm font-medium text-destructive">{error}</p>
+            <Button variant="outline" size="sm" onClick={fetchGifts} className="gap-1.5">
+              <RefreshCw className="size-3.5" /> Réessayer
+            </Button>
+          </div>
+        ) : gifts.length === 0 ? (
+          /* Empty State: No gifts at all */
+          <div className="p-12 text-center bg-card border border-dashed border-border rounded-xl space-y-4">
+            <div className="size-14 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
+              <Gift className="size-7" />
             </div>
-          ))}
-        </div>
-      ) : error ? (
-        <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-          <AlertTriangle className="size-8 text-destructive mx-auto" />
-          <p className="text-sm font-medium text-destructive">{error}</p>
-          <Button variant="outline" size="sm" onClick={fetchGifts} className="gap-1.5">
-            <RefreshCw className="size-3.5" /> Réessayer
-          </Button>
-        </div>
-      ) : gifts.length === 0 ? (
-        /* Empty State: No gifts at all */
-        <div className="p-12 text-center bg-card border border-dashed border-border rounded-xl space-y-4">
-          <div className="size-14 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
-            <Gift className="size-7" />
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold text-foreground">
+                Aucun cadeau dans votre catalogue
+              </h3>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                Ajoutez vos premiers lots et récompenses fidélité avec leurs coûts en points et
+                stocks dédiés pour récompenser vos clients réguliers.
+              </p>
+            </div>
+            <Button onClick={handleOpenCreate} className="gap-2">
+              <PackagePlus className="size-4" />
+              Créer mon premier cadeau
+            </Button>
           </div>
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-foreground">
-              Aucun cadeau dans votre catalogue
-            </h3>
-            <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              Ajoutez vos premiers lots et récompenses fidélité avec leurs coûts en points et stocks
-              dédiés pour récompenser vos clients réguliers.
+        ) : filteredGifts.length === 0 ? (
+          /* Empty State: Filter or Search returned 0 results */
+          <div className="p-10 text-center bg-card border border-border rounded-xl space-y-3">
+            <Search className="size-7 text-muted-foreground mx-auto" />
+            <h4 className="text-sm font-medium text-foreground">Aucun résultat trouvé</h4>
+            <p className="text-xs text-muted-foreground">
+              Modifiez votre recherche "{searchQuery}" ou ajustez les filtres de stock.
             </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearchQuery('');
+                setStockFilter('ALL');
+                setVfpFilter('ALL');
+              }}
+            >
+              Réinitialiser les filtres
+            </Button>
           </div>
-          <Button onClick={handleOpenCreate} className="gap-2">
-            <PackagePlus className="size-4" />
-            Créer mon premier cadeau
-          </Button>
-        </div>
-      ) : filteredGifts.length === 0 ? (
-        /* Empty State: Filter or Search returned 0 results */
-        <div className="p-10 text-center bg-card border border-border rounded-xl space-y-3">
-          <Search className="size-7 text-muted-foreground mx-auto" />
-          <h4 className="text-sm font-medium text-foreground">Aucun résultat trouvé</h4>
-          <p className="text-xs text-muted-foreground">
-            Modifiez votre recherche "{searchQuery}" ou ajustez les filtres de stock.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setSearchQuery('');
-              setStockFilter('ALL');
-              setVfpFilter('ALL');
-            }}
-          >
-            Réinitialiser les filtres
-          </Button>
-        </div>
-      ) : (
-        /* Gifts Grid (matching Products Grid design!) */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredGifts.map((gift) => {
-            const status = getGiftStockStatus(gift.stock);
+        ) : (
+          /* Gifts Grid (matching Products Grid design!) */
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {paginatedGifts.map((gift) => {
+              const status = getGiftStockStatus(gift.stock);
 
-            return (
-              <CatalogItemCard
-                key={gift.uid}
-                className={gift.vfpExclusive ? 'border-amber-500/40 ring-1 ring-amber-500/20' : ''}
-                media={
-                  <>
-                    <GiftImage
-                      storeUid={gift.storeUid || storeUid}
-                      giftUid={gift.uid}
-                      imageUrl={gift.imageUrl}
-                      alt={gift.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      fallbackText="Aucun visuel"
-                    />
-                    {gift.vfpExclusive && (
-                      <div className="absolute top-2.5 left-2.5">
-                        <VfpBadge isVfp size="sm" label="Exclusif VFP" />
+              return (
+                <CatalogItemCard
+                  key={gift.uid}
+                  className={
+                    gift.vfpExclusive ? 'border-amber-500/40 ring-1 ring-amber-500/20' : ''
+                  }
+                  media={
+                    <>
+                      <GiftImage
+                        storeUid={gift.storeUid || storeUid}
+                        giftUid={gift.uid}
+                        imageUrl={gift.imageUrl}
+                        alt={gift.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        fallbackText="Aucun visuel"
+                      />
+                      {gift.vfpExclusive && (
+                        <div className="absolute top-2.5 left-2.5">
+                          <VfpBadge isVfp size="sm" label="Exclusif VFP" />
+                        </div>
+                      )}
+                    </>
+                  }
+                  topRightBadge={<CatalogStockBadge status={status} stock={gift.stock} />}
+                  title={gift.name}
+                  valueSlot={
+                    <span className="font-bold text-base text-primary whitespace-nowrap flex items-center gap-1 shrink-0">
+                      <Coins className="size-4 text-amber-500" />
+                      <span>{gift.pointsCost} pts</span>
+                    </span>
+                  }
+                  description={gift.description}
+                  footer={
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Ajuster le stock :
+                        </span>
+                        <GiftStockControl gift={gift} onStockUpdated={handleStockUpdated} />
                       </div>
-                    )}
-                  </>
-                }
-                topRightBadge={<CatalogStockBadge status={status} stock={gift.stock} />}
-                title={gift.name}
-                valueSlot={
-                  <span className="font-bold text-base text-primary whitespace-nowrap flex items-center gap-1 shrink-0">
-                    <Coins className="size-4 text-amber-500" />
-                    <span>{gift.pointsCost} pts</span>
-                  </span>
-                }
-                description={gift.description}
-                footer={
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        Ajuster le stock :
-                      </span>
-                      <GiftStockControl gift={gift} onStockUpdated={handleStockUpdated} />
-                    </div>
 
-                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-8 text-xs gap-1.5"
-                        onClick={() => handleOpenEdit(gift)}
-                        title="Modifier les détails du cadeau"
-                      >
-                        <Pencil className="size-3.5" />
-                        Modifier
-                      </Button>
+                      <div className="flex items-center justify-end gap-2 pt-1 border-t border-border/40">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs gap-1.5"
+                          onClick={() => handleOpenEdit(gift)}
+                          title="Modifier les détails du cadeau"
+                        >
+                          <Pencil className="size-3.5" />
+                          Modifier
+                        </Button>
 
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        className="h-8 text-xs gap-1.5"
-                        onClick={() => setGiftToDelete(gift)}
-                        title="Supprimer définitivement ce cadeau"
-                      >
-                        <Trash2 className="size-3.5" />
-                        Supprimer
-                      </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          className="h-8 text-xs gap-1.5"
+                          onClick={() => setGiftToDelete(gift)}
+                          title="Supprimer définitivement ce cadeau"
+                        >
+                          <Trash2 className="size-3.5" />
+                          Supprimer
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                }
-              />
-            );
-          })}
-        </div>
-      )}
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={filteredTotalElements}
+            rowsPerPage={rowsPerPage}
+            itemLabel="cadeaux"
+            onPageChange={handleBottomPageChange}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+      </div>
 
       {/* Modal Dialog: Add / Edit Gift */}
       <GiftFormDialog

@@ -12,6 +12,7 @@ import {
   Gift,
   ShieldCheck,
   Settings,
+  Megaphone,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { LucideProps } from 'lucide-react';
@@ -38,9 +39,16 @@ export const ROUTES = {
     label: 'Mes commerces',
     icon: Store,
   },
-  storeDetail: (uid: string) => `/stores/${uid}`,
-  storeOrders: (uid: string) => `/stores/${uid}?tab=orders`,
-  storeScan: (uid: string) => `/stores/${uid}/scan`,
+  storeDetail: (uid: string) => `/stores/${encodeURIComponent(uid)}`,
+  storeOrders: (uid: string) => `/stores/${encodeURIComponent(uid)}?tab=orders`,
+  storeScan: (uid: string, code?: string) =>
+    code
+      ? `/stores/${encodeURIComponent(uid)}/scan?code=${encodeURIComponent(code)}`
+      : `/stores/${encodeURIComponent(uid)}/scan`,
+  storePickup: (uid: string, code?: string) =>
+    code
+      ? `/stores/${encodeURIComponent(uid)}/pickup?code=${encodeURIComponent(code)}`
+      : `/stores/${encodeURIComponent(uid)}/pickup`,
   createStore: {
     path: '/stores/new',
     label: 'Ajouter un établissement',
@@ -98,6 +106,11 @@ export const ROUTES = {
     label: 'Mon Profil',
     icon: User,
   },
+  legal: {
+    path: '/mentions-legales',
+    label: 'Mentions légales & RGPD',
+    icon: ShieldCheck,
+  },
   profileDetail: (uid: string) => `/profile/${uid}`,
   adminDashboard: {
     path: '/admin',
@@ -113,6 +126,11 @@ export const ROUTES = {
     path: '/admin/settings',
     label: 'Configuration Système',
     icon: Settings,
+  },
+  adminCampaigns: {
+    path: '/admin/campaigns',
+    label: 'Campagnes Promotionnelles',
+    icon: Megaphone,
   },
 } as const;
 

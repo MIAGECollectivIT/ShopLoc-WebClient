@@ -16,6 +16,8 @@ import type {
   PhysicalGiftRedemptionRequest,
   PhysicalGiftRedemptionResponse,
 } from '@/types/gift';
+import type { PageResponse } from '@/types/pagination';
+import { CATALOG_PAGE_SIZE } from '@/types/pagination';
 import { getAuthToken } from '../auth';
 import { fetchWithTimeout, getApiEndpoint } from './core';
 
@@ -126,6 +128,105 @@ export async function getPublicGifts(params?: {
   }
 
   return (await res.json()) as LoyaltyGift[];
+}
+
+export interface GiftCatalogSummary {
+  standardCount: number;
+  vfpCount: number;
+  accessibleCount: number;
+}
+
+export async function getPublicGiftsPage(params?: {
+  page?: number;
+  size?: number;
+  storeUid?: string;
+  category?: string;
+  vfpExclusive?: boolean;
+  query?: string;
+  inStockOnly?: boolean;
+  maxPoints?: number | null;
+  sort?: 'default' | 'points-asc' | 'points-desc' | 'name';
+}): Promise<PageResponse<LoyaltyGift>> {
+  const searchParams = new URLSearchParams();
+  searchParams.set('page', String(params?.page ?? 0));
+  searchParams.set('size', String(params?.size ?? CATALOG_PAGE_SIZE));
+  if (params?.storeUid && params.storeUid !== 'ALL') {
+    searchParams.set('storeUid', params.storeUid);
+  }
+  if (params?.category && params.category !== 'ALL') {
+    searchParams.set('category', params.category);
+  }
+  if (typeof params?.vfpExclusive === 'boolean') {
+    searchParams.set('vfpExclusive', String(params.vfpExclusive));
+  }
+  if (params?.query && params.query.trim()) {
+    searchParams.set('query', params.query.trim());
+  }
+  if (params?.inStockOnly) {
+    searchParams.set('inStockOnly', 'true');
+  }
+  if (typeof params?.maxPoints === 'number') {
+    searchParams.set('maxPoints', String(params.maxPoints));
+  }
+  if (params?.sort && params.sort !== 'default') {
+    searchParams.set('sort', params.sort);
+  }
+
+  const endpoint = getApiEndpoint(`/v1/loyalty/gifts/page?${searchParams.toString()}`);
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Impossible de récupérer le catalogue des cadeaux (${res.status})`);
+  }
+
+  return (await res.json()) as PageResponse<LoyaltyGift>;
+}
+
+export async function getPublicGiftsSummary(params?: {
+  storeUid?: string;
+  category?: string;
+  query?: string;
+  inStockOnly?: boolean;
+  maxPoints?: number | null;
+}): Promise<GiftCatalogSummary> {
+  const searchParams = new URLSearchParams();
+  if (params?.storeUid && params.storeUid !== 'ALL') {
+    searchParams.set('storeUid', params.storeUid);
+  }
+  if (params?.category && params.category !== 'ALL') {
+    searchParams.set('category', params.category);
+  }
+  if (params?.query && params.query.trim()) {
+    searchParams.set('query', params.query.trim());
+  }
+  if (params?.inStockOnly) {
+    searchParams.set('inStockOnly', 'true');
+  }
+  if (typeof params?.maxPoints === 'number') {
+    searchParams.set('maxPoints', String(params.maxPoints));
+  }
+
+  const queryString = searchParams.toString();
+  const endpoint = getApiEndpoint(
+    `/v1/loyalty/gifts/summary${queryString ? `?${queryString}` : ''}`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Impossible de récupérer les compteurs de cadeaux (${res.status})`);
+  }
+
+  return (await res.json()) as GiftCatalogSummary;
 }
 
 /**

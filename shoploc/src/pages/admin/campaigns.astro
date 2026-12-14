@@ -1,0 +1,25 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import PageContainer from '../../components/PageContainer.astro';
+import { AdminNavHeader } from '../../components/AdminNavHeader';
+import { AdminCampaignsTab } from '../../components/AdminCampaignsTab';
+import { Megaphone } from 'lucide-react';
+---
+
+<Layout
+  title="Campagnes Promotionnelles - Administration ShopLoc"
+  description="Création, ciblage par segment et suivi des campagnes promotionnelles ShopLoc."
+>
+  <PageContainer
+    title="Campagnes Promotionnelles"
+    description="Créez des e-mails HTML ou notifications ciblées, programmez leur récurrence et suivez les envois."
+    icon={Megaphone}
+  >
+    <div class="space-y-6">
+      <AdminNavHeader client:load activeNav="campaigns" />
+      <AdminCampaignsTab client:load />
+    </div>
+  </PageContainer>
+</Layout>

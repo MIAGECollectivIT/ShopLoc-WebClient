@@ -1,0 +1,116 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PageContainer from '../components/PageContainer.astro';
+import { ROUTES } from '../config/routes';
+import { DPO_EMAIL, DPO_MAILTO } from '../config/legal';
+---
+
+<Layout
+  title="Mentions légales & Politique RGPD — ShopLoc"
+  description="Mentions légales, politique de protection des données personnelles et contact du Délégué à la Protection des Données (DPO) de ShopLoc."
+>
+  <PageContainer
+    title="Mentions légales & Politique RGPD"
+    description="Informations légales et modalités d'exercice de vos droits sur vos données personnelles."
+    icon={ROUTES.legal.icon}
+  >
+    <div class="space-y-8 max-w-3xl mx-auto">
+      <section class="rounded-lg border bg-card p-6 space-y-3">
+        <h2 class="text-lg font-semibold">1. Éditeur de l'application</h2>
+        <p class="text-sm text-muted-foreground leading-relaxed">
+          L'application <strong>ShopLoc</strong> est réalisée par <strong>Collectiv'IT</strong> pour
+          la Ville de Lille.
+        </p>
+      </section>
+
+      <section id="rgpd" class="rounded-lg border bg-card p-6 space-y-4">
+        <h2 class="text-lg font-semibold">2. Protection des données &amp; Droits RGPD</h2>
+
+        <div class="space-y-2">
+          <h3 class="text-sm font-medium">Finalité et durée de conservation</h3>
+          <p class="text-sm text-muted-foreground leading-relaxed">
+            Les données personnelles collectées (identité, coordonnées, historique de commandes et
+            programme de fidélité) sont traitées uniquement pour la gestion de votre compte, le
+            traitement de vos achats Click &amp; Collect et l'attribution de vos avantages fidélité.
+            Elles sont conservées pendant la durée strictement nécessaire à la relation commerciale,
+            puis archivées conformément aux obligations légales applicables.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="text-sm font-medium">Vos droits sur vos données</h3>
+          <p class="text-sm text-muted-foreground leading-relaxed">
+            Conformément au Règlement Général sur la Protection des Données (RGPD — Art. 15 à 22),
+            vous disposez des droits suivants :
+          </p>
+          <ul class="list-disc list-inside text-sm text-muted-foreground space-y-1">
+            <li>
+              <strong>Droit d'accès</strong> : obtenir la confirmation et une copie des données vous
+              concernant.
+            </li>
+            <li>
+              <strong>Droit de rectification</strong> : corriger des données inexactes ou
+              incomplètes.
+            </li>
+            <li>
+              <strong>Droit à l'effacement</strong> : demander la suppression de vos données dans
+              les limites légales.
+            </li>
+            <li>
+              <strong>Droit à la limitation</strong> : restreindre temporairement le traitement de
+              vos données.
+            </li>
+            <li>
+              <strong>Droit d'opposition</strong> : vous opposer à certains traitements pour motifs
+              légitimes.
+            </li>
+            <li>
+              <strong>Droit à la portabilité</strong> : recevoir vos données dans un format
+              structuré et lisible par machine.
+            </li>
+          </ul>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="text-sm font-medium">
+            Contacter le Délégué à la Protection des Données (DPO)
+          </h3>
+          <p class="text-sm text-muted-foreground leading-relaxed">
+            Pour exercer l'un de ces droits ou pour toute question relative à vos données
+            personnelles, vous pouvez contacter notre DPO à l'adresse officielle suivante :
+          </p>
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <a
+              href={DPO_MAILTO}
+              class="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              Contacter le DPO ({DPO_EMAIL})
+            </a>
+          </div>
+          <p class="text-xs text-muted-foreground pt-1">
+            Délai de réponse : conformément à l'article 12.3 du RGPD, le DPO s'engage à vous
+            répondre dans un délai maximum d'<strong>1 mois</strong> à compter de la réception de
+            votre demande (prolongeable de 2 mois en cas de demande complexe).
+          </p>
+        </div>
+
+        <div class="space-y-2 border-t pt-4">
+          <h3 class="text-sm font-medium">Réclamation auprès de l'autorité de contrôle</h3>
+          <p class="text-sm text-muted-foreground leading-relaxed">
+            Si vous estimez, après nous avoir contactés, que vos droits « Informatique et Libertés »
+            ne sont pas respectés, vous pouvez adresser une réclamation en ligne auprès de la{' '}
+            <a
+              href="https://www.cnil.fr/fr/plaintes"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="underline hover:text-foreground"
+            >
+              CNIL (cnil.fr)
+            </a>{' '}
+            (Article 13.2.d du RGPD).
+          </p>
+        </div>
+      </section>
+    </div>
+  </PageContainer>
+</Layout>

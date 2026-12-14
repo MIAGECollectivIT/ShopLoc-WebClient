@@ -9,10 +9,12 @@ import {
   EmptyDescription,
 } from '@/components/ui/empty';
 import { useAuth } from '@/lib/auth';
-import { getPublicGifts } from '@/lib/api';
+import { getPublicGiftsPage } from '@/lib/api';
 import { useCustomerLoyaltyStatus } from '@/hooks/useCustomerLoyaltyStatus';
+import { usePaginatedList } from '@/hooks/usePaginatedList';
 import type { LoyaltyGift } from '@/types/gift';
 import { InteractiveGiftCard, InteractiveGiftCardSkeleton } from './InteractiveGiftCard';
+import { CatalogPaginationBar } from './CatalogPaginationBar';
 import { VfpPrivilegesBanner } from './VfpPrivilegesBanner';
 import { VfpBenefitsDialog } from './VfpBenefitsDialog';
 import { Gift, Coins, RefreshCw, AlertCircle, Crown } from 'lucide-react';
@@ -30,42 +32,53 @@ export function StoreClientGiftsCatalog({
 }: StoreClientGiftsCatalogProps) {
   const { user, token, isAuthenticated } = useAuth();
   const isVfpTab = catalogMode === 'vfp';
-
-  const [gifts, setGifts] = React.useState<LoyaltyGift[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const listTopRef = React.useRef<HTMLDivElement | null>(null);
 
   // User loyalty points & VFP status
   const { userPoints, availablePoints, isLoadingPoints, vfpStatus, isVfp, eligibleStoreUids } =
     useCustomerLoyaltyStatus(isAuthenticated, user?.id, token);
   const [isVfpDialogOpen, setIsVfpDialogOpen] = React.useState(false);
 
-  // Load active gifts for this store
-  const loadGifts = React.useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const items = await getPublicGifts({ storeUid });
-      setGifts(items);
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger les cadeaux fidélité de ce commerce.'
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [storeUid]);
+  const filterKey = React.useMemo(() => `${storeUid}:${catalogMode}`, [storeUid, catalogMode]);
 
-  React.useEffect(() => {
-    loadGifts();
-  }, [loadGifts]);
-
-  const displayedGifts = React.useMemo(
-    () => gifts.filter((g) => (isVfpTab ? Boolean(g.vfpExclusive) : !g.vfpExclusive)),
-    [gifts, isVfpTab]
+  const fetchGiftsPage = React.useCallback(
+    (targetPage: number, targetSize: number) =>
+      getPublicGiftsPage({
+        storeUid,
+        vfpExclusive: isVfpTab,
+        page: targetPage,
+        size: targetSize,
+      }),
+    [storeUid, isVfpTab]
   );
+
+  const {
+    items: displayedGifts,
+    page,
+    rowsPerPage,
+    pageSize,
+    totalElements,
+    totalPages,
+    isLoading,
+    error,
+    setPage,
+    setRowsPerPage,
+    retry: loadGifts,
+  } = usePaginatedList<LoyaltyGift>({
+    fetchPage: fetchGiftsPage,
+    filterKey,
+  });
+
+  const handleBottomPageChange = React.useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [setPage]
+  );
+
+  const giftItemLabel = isVfpTab ? 'cadeaux VFP' : 'cadeaux';
+  const showPaginationBars = !error && (totalElements > 0 || isLoading);
 
   return (
     <div className="space-y-6">
@@ -82,7 +95,7 @@ export function StoreClientGiftsCatalog({
               <span>{isVfpTab ? 'Privilèges VFP' : 'Cadeaux'}</span>
             </h2>
             <Badge variant="secondary" className="font-mono text-xs">
-              {displayedGifts.length} {displayedGifts.length > 1 ? 'lots' : 'lot'}
+              {totalElements} {totalElements > 1 ? 'lots' : 'lot'}
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
@@ -114,65 +127,93 @@ export function StoreClientGiftsCatalog({
         />
       )}
 
-      {/* Gifts Grid */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[1, 2, 3].map((i) => (
-            <InteractiveGiftCardSkeleton key={i} />
-          ))}
-        </div>
-      ) : error ? (
-        <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-          <AlertCircle className="size-8 text-destructive mx-auto" />
-          <p className="text-sm font-medium text-destructive">{error}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={loadGifts}
-            className="gap-1.5 text-xs"
-          >
-            <RefreshCw className="size-3.5" />
-            <span>Réessayer</span>
-          </Button>
-        </div>
-      ) : displayedGifts.length === 0 ? (
-        <Empty className="border border-border rounded-xl bg-card p-12">
-          <EmptyHeader>
-            <EmptyMedia>
-              {isVfpTab ? (
-                <Crown className="size-10 text-amber-500 stroke-1" />
-              ) : (
-                <Gift className="size-10 text-muted-foreground stroke-1" />
-              )}
-            </EmptyMedia>
-            <EmptyTitle>
-              {isVfpTab
-                ? 'Aucun cadeau exclusif VFP pour le moment'
-                : 'Aucun cadeau pour le moment'}
-            </EmptyTitle>
-            <EmptyDescription>
-              {isVfpTab
-                ? `${storeName || 'Ce commerce'} n'a pas encore publié de récompenses réservées aux membres VFP.`
-                : `${storeName || 'Ce commerce'} n'a pas encore configuré de catalogue de récompenses fidélité.`}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {displayedGifts.map((gift) => (
-            <InteractiveGiftCard
-              key={gift.uid}
-              gift={gift}
-              userPoints={availablePoints}
-              isAuthenticated={isAuthenticated}
-              isLoadingUserPoints={isLoadingPoints}
-              isVfp={isVfp}
-              hasPriorPurchase={eligibleStoreUids.includes(gift.storeUid)}
-            />
-          ))}
-        </div>
-      )}
+      <div ref={listTopRef} className="space-y-6 scroll-mt-4">
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            rowsPerPage={rowsPerPage}
+            isLoading={isLoading}
+            itemLabel={giftItemLabel}
+            onPageChange={setPage}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+
+        {/* Gifts Grid */}
+        {isLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {Array.from({ length: Math.min(pageSize, 15) }).map((_, i) => (
+              <InteractiveGiftCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
+            <AlertCircle className="size-8 text-destructive mx-auto" />
+            <p className="text-sm font-medium text-destructive">{error}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={loadGifts}
+              className="gap-1.5 text-xs"
+            >
+              <RefreshCw className="size-3.5" />
+              <span>Réessayer</span>
+            </Button>
+          </div>
+        ) : displayedGifts.length === 0 ? (
+          <Empty className="border border-border rounded-xl bg-card p-12">
+            <EmptyHeader>
+              <EmptyMedia>
+                {isVfpTab ? (
+                  <Crown className="size-10 text-amber-500 stroke-1" />
+                ) : (
+                  <Gift className="size-10 text-muted-foreground stroke-1" />
+                )}
+              </EmptyMedia>
+              <EmptyTitle>
+                {isVfpTab
+                  ? 'Aucun cadeau exclusif VFP pour le moment'
+                  : 'Aucun cadeau pour le moment'}
+              </EmptyTitle>
+              <EmptyDescription>
+                {isVfpTab
+                  ? `${storeName || 'Ce commerce'} n'a pas encore publié de récompenses réservées aux membres VFP.`
+                  : `${storeName || 'Ce commerce'} n'a pas encore configuré de catalogue de récompenses fidélité.`}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {displayedGifts.map((gift) => (
+              <InteractiveGiftCard
+                key={gift.uid}
+                gift={gift}
+                userPoints={availablePoints}
+                isAuthenticated={isAuthenticated}
+                isLoadingUserPoints={isLoadingPoints}
+                isVfp={isVfp}
+                hasPriorPurchase={eligibleStoreUids.includes(gift.storeUid)}
+              />
+            ))}
+          </div>
+        )}
+
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            rowsPerPage={rowsPerPage}
+            isLoading={isLoading}
+            itemLabel={giftItemLabel}
+            onPageChange={handleBottomPageChange}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+      </div>
 
       <VfpBenefitsDialog
         isOpen={isVfpDialogOpen}

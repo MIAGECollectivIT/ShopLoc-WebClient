@@ -26,6 +26,8 @@ import type {
   WalletReloadRequest,
   WalletDebitRequest,
 } from '@/types/wallet';
+import type { PageResponse } from '@/types/pagination';
+import { DEFAULT_ORDERS_PER_PAGE } from '@/types/pagination';
 import { getAuthToken } from '../auth';
 import { fetchWithTimeout, getApiEndpoint } from './core';
 
@@ -408,6 +410,35 @@ export async function getCustomerOrders(token?: string): Promise<OrderResponse[]
   return (await res.json()) as OrderResponse[];
 }
 
+export async function getCustomerOrdersPage(
+  params?: { page?: number; size?: number },
+  token?: string
+): Promise<PageResponse<OrderResponse>> {
+  const authToken = token || getAuthToken();
+  const queryParams = new URLSearchParams();
+  queryParams.set('page', String(params?.page ?? 0));
+  queryParams.set('size', String(params?.size ?? DEFAULT_ORDERS_PER_PAGE));
+
+  const endpoint = getApiEndpoint(`/v1/sales/orders/page?${queryParams.toString()}`);
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers,
+  });
+
+  if (!res.ok) {
+    throw new Error(`Erreur lors de la récupération des commandes (HTTP ${res.status})`);
+  }
+
+  return (await res.json()) as PageResponse<OrderResponse>;
+}
+
 export async function downloadOrderReceiptPdf(
   identifier: string,
   token?: string,
@@ -723,11 +754,37 @@ export async function validateMerchantOrderReady(
 }
 
 /**
+ * Looks up a READY_FOR_PICKUP Click & Collect order for a store by its 6-char pickup code (SLE-52).
+ */
+export async function lookupMerchantOrderByPickupCode(
+  storeUid: string,
+  pickupCode: string,
+  token?: string
+): Promise<MerchantStoreOrderResponse> {
+  const params = new URLSearchParams({ pickupCode: pickupCode.trim().toUpperCase() });
+  const endpoint = getApiEndpoint(
+    `/v1/sales/stores/${encodeURIComponent(storeUid)}/orders/lookup?${params.toString()}`
+  );
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'GET',
+    headers: buildSalesAuthHeaders(token),
+  });
+
+  if (!res.ok) {
+    throw new Error(
+      await parseSalesApiError(res, 'Aucune commande prête trouvée pour ce code de retrait')
+    );
+  }
+  return (await res.json()) as MerchantStoreOrderResponse;
+}
+
+/**
  * Marks a store's Click & Collect items as collected in-store by the customer (SLE-52).
  */
 export async function markMerchantOrderPickedUp(
   storeUid: string,
   orderReference: string,
+  pickupCode: string,
   token?: string
 ): Promise<MerchantStoreOrderResponse> {
   const endpoint = getApiEndpoint(
@@ -735,7 +792,8 @@ export async function markMerchantOrderPickedUp(
   );
   const res = await fetchWithTimeout(endpoint, {
     method: 'PATCH',
-    headers: buildSalesAuthHeaders(token),
+    headers: buildSalesAuthHeaders(token, true),
+    body: JSON.stringify({ pickupCode }),
   });
 
   if (!res.ok) {

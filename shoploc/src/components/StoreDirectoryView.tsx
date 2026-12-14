@@ -1,37 +1,137 @@
 import * as React from 'react';
 import { Store as StoreIcon, AlertCircle, Search } from 'lucide-react';
 import type { Store } from '@/types/store';
-import { searchStores } from '@/lib/api';
+import type { PageResponse } from '@/types/pagination';
+import { getStoresPage, getStoreCategories } from '@/lib/api';
+import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { StoreCard } from '@/components/StoreCard';
 import { StoreSearchBar } from '@/components/StoreSearchBar';
+import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
 import { Button } from '@/components/ui/button';
 
 export interface StoreDirectoryViewProps {
-  initialStores: Store[];
+  initialPage?: PageResponse<Store> | null;
+  initialCategories?: string[];
   initialError?: string | null;
 }
 
+const DEFAULT_FILTER_KEY = JSON.stringify({ query: '', category: 'ALL', sort: 'default' });
+
+function StoreSkeletonGrid({ count }: { count: number }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={i}
+          className="border border-border rounded-xl p-4 space-y-3 bg-card animate-pulse"
+        >
+          <div className="aspect-4/3 bg-muted rounded-lg" />
+          <div className="h-4 bg-muted rounded w-3/4" />
+          <div className="h-3 bg-muted rounded w-1/2" />
+          <div className="h-9 bg-muted rounded" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
- * Interactive store directory component.
- * Toolbar and states are strictly ISO to GlobalProductCatalog.
+ * Interactive store directory component with server-side pagination (5 rows × 3 columns by default,
+ * customizable from 3 to 10 rows per page, with identical pagination bars above and below the grid).
  */
 export function StoreDirectoryView({
-  initialStores = [],
+  initialPage = null,
+  initialCategories = [],
   initialError = null,
 }: StoreDirectoryViewProps) {
-  const [stores, setStores] = React.useState<Store[]>(initialStores);
   const [searchQuery, setSearchQuery] = React.useState<string>('');
+  const [debouncedQuery, setDebouncedQuery] = React.useState<string>('');
   const [selectedCategory, setSelectedCategory] = React.useState<string>('ALL');
   const [sortBy, setSortBy] = React.useState<'default' | 'name-asc' | 'name-desc' | 'category'>(
     'default'
   );
-  const [isLoading, setIsLoading] = React.useState<boolean>(false);
-  const error = initialError;
+  const [categories, setCategories] = React.useState<string[]>(initialCategories);
+  const listTopRef = React.useRef<HTMLDivElement | null>(null);
 
-  // Extract distinct, sorted categories from available stores
+  // Debounce search query by 300ms before calling backend
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Fallback client load of categories if SSR did not provide them
+  React.useEffect(() => {
+    if (categories.length > 0) return;
+    let isMounted = true;
+    getStoreCategories()
+      .then((fetched) => {
+        if (isMounted && fetched.length > 0) {
+          setCategories(fetched);
+        }
+      })
+      .catch(() => {
+        // Fallback: derive from currently loaded page below
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [categories.length]);
+
+  const filterKey = React.useMemo(
+    () =>
+      JSON.stringify({
+        query: debouncedQuery,
+        category: selectedCategory,
+        sort: sortBy,
+      }),
+    [debouncedQuery, selectedCategory, sortBy]
+  );
+
+  const fetchStoresPage = React.useCallback(
+    (targetPage: number, targetSize: number) =>
+      getStoresPage({
+        page: targetPage,
+        size: targetSize,
+        query: debouncedQuery || undefined,
+        category: selectedCategory !== 'ALL' ? selectedCategory : undefined,
+        sort: sortBy,
+      }),
+    [debouncedQuery, selectedCategory, sortBy]
+  );
+
+  const {
+    items: stores,
+    page,
+    rowsPerPage,
+    pageSize,
+    totalElements,
+    totalPages,
+    isLoading,
+    error: fetchError,
+    setPage,
+    setRowsPerPage,
+    retry,
+  } = usePaginatedList<Store>({
+    fetchPage: fetchStoresPage,
+    filterKey,
+    initialPage,
+    initialFilterKey: DEFAULT_FILTER_KEY,
+    initialError,
+  });
+
+  const handleBottomPageChange = React.useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    [setPage]
+  );
+
   const availableCategories = React.useMemo(() => {
-    const categorySet = new Set<string>();
-    for (const s of initialStores) {
+    const categorySet = new Set<string>(categories);
+    for (const s of stores) {
       if (s.category && s.category.trim()) {
         categorySet.add(s.category.trim());
       }
@@ -39,91 +139,22 @@ export function StoreDirectoryView({
     return Array.from(categorySet).sort((a, b) =>
       a.localeCompare(b, 'fr', { sensitivity: 'base' })
     );
-  }, [initialStores]);
+  }, [categories, stores]);
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 || selectedCategory !== 'ALL' || sortBy !== 'default';
 
-  // Hybrid search execution: Backend API first with graceful client-side fallback
-  React.useEffect(() => {
-    if (searchQuery.trim().length === 0 && selectedCategory === 'ALL') {
-      setStores(initialStores);
-      setIsLoading(false);
-      return;
-    }
-
-    let isMounted = true;
-    setIsLoading(true);
-
-    const executeSearch = async () => {
-      try {
-        const categoriesParam = selectedCategory !== 'ALL' ? [selectedCategory] : [];
-        const results = await searchStores({
-          query: searchQuery,
-          categories: categoriesParam,
-        });
-        if (isMounted) {
-          setStores(results);
-          setIsLoading(false);
-        }
-      } catch (err: unknown) {
-        console.warn(
-          '[StoreDirectoryView] Backend search endpoint unreachable, falling back to client-side filtering:',
-          err
-        );
-        // Hybrid fallback: filter in-memory from initialStores
-        if (isMounted) {
-          const q = searchQuery.trim().toLowerCase();
-          const filtered = initialStores.filter((store) => {
-            const matchesName =
-              !q ||
-              store.name.toLowerCase().includes(q) ||
-              (store.address && store.address.toLowerCase().includes(q));
-
-            const matchesCategory =
-              selectedCategory === 'ALL' ||
-              (store.category &&
-                store.category.trim().toLowerCase() === selectedCategory.toLowerCase());
-
-            return matchesName && matchesCategory;
-          });
-          setStores(filtered);
-          setIsLoading(false);
-        }
-      }
-    };
-
-    executeSearch();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [searchQuery, selectedCategory, initialStores]);
-
-  // Apply sorting
-  const sortedStores = React.useMemo(() => {
-    const list = [...stores];
-    if (sortBy === 'name-asc') {
-      list.sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
-    } else if (sortBy === 'name-desc') {
-      list.sort((a, b) => b.name.localeCompare(a.name, 'fr', { sensitivity: 'base' }));
-    } else if (sortBy === 'category') {
-      list.sort((a, b) =>
-        (a.category || '').localeCompare(b.category || '', 'fr', { sensitivity: 'base' })
-      );
-    }
-    return list;
-  }, [stores, sortBy]);
-
   const handleResetFilters = () => {
     setSearchQuery('');
+    setDebouncedQuery('');
     setSelectedCategory('ALL');
     setSortBy('default');
   };
 
+  const showPaginationBars = !fetchError && (totalElements > 0 || isLoading);
+
   return (
     <div className="space-y-6">
-      {/* Toolbar ISO to GlobalProductCatalog */}
       <StoreSearchBar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -136,58 +167,72 @@ export function StoreDirectoryView({
         hasActiveFilters={hasActiveFilters}
       />
 
-      {/* Global error banner if initial data fetch failed completely */}
-      {error && (
-        <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-2">
-          <AlertCircle className="size-8 text-destructive mx-auto" />
-          <p className="text-sm font-medium text-destructive">{error}</p>
-        </div>
-      )}
+      <div ref={listTopRef} className="space-y-6 scroll-mt-4">
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            rowsPerPage={rowsPerPage}
+            isLoading={isLoading}
+            itemLabel="commerces"
+            onPageChange={setPage}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
 
-      {/* Loading Skeletons ISO to GlobalProductCatalog */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div
-              key={i}
-              className="border border-border rounded-xl p-4 space-y-3 bg-card animate-pulse"
-            >
-              <div className="aspect-4/3 bg-muted rounded-lg" />
-              <div className="h-4 bg-muted rounded w-3/4" />
-              <div className="h-3 bg-muted rounded w-1/2" />
-              <div className="h-9 bg-muted rounded" />
-            </div>
-          ))}
-        </div>
-      ) : !error && initialStores.length === 0 ? (
-        /* Empty Catalog ISO to GlobalProductCatalog */
-        <div className="p-12 text-center bg-card border border-border rounded-xl space-y-4">
-          <StoreIcon className="size-10 text-muted-foreground mx-auto stroke-1" />
-          <h3 className="text-base font-semibold text-foreground">Aucun commerçant disponible</h3>
-          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Il n'y a pour le moment aucun commerce partenaire enregistré dans votre municipalité.
-          </p>
-        </div>
-      ) : !error && sortedStores.length === 0 ? (
-        /* Empty Filter Mismatch ISO to GlobalProductCatalog */
-        <div className="p-10 text-center bg-card border border-border rounded-xl space-y-2">
-          <Search className="size-8 text-muted-foreground mx-auto" />
-          <h4 className="text-sm font-medium text-foreground">Aucun commerce ne correspond</h4>
-          <p className="text-xs text-muted-foreground">
-            Ajustez vos filtres de recherche ou sélectionnez une autre catégorie.
-          </p>
-          <Button variant="outline" size="sm" onClick={handleResetFilters}>
-            Réinitialiser les filtres
-          </Button>
-        </div>
-      ) : (
-        /* Responsive Store Grid */
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-          {sortedStores.map((store) => (
-            <StoreCard key={store.uid} store={store} />
-          ))}
-        </div>
-      )}
+        {fetchError && (
+          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
+            <AlertCircle className="size-8 text-destructive mx-auto" />
+            <p className="text-sm font-medium text-destructive">{fetchError}</p>
+            <Button variant="outline" size="sm" onClick={retry}>
+              Réessayer
+            </Button>
+          </div>
+        )}
+
+        {isLoading ? (
+          <StoreSkeletonGrid count={pageSize} />
+        ) : !fetchError && stores.length === 0 && !hasActiveFilters ? (
+          <div className="p-12 text-center bg-card border border-border rounded-xl space-y-4">
+            <StoreIcon className="size-10 text-muted-foreground mx-auto stroke-1" />
+            <h3 className="text-base font-semibold text-foreground">Aucun commerçant disponible</h3>
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+              Il n'y a pour le moment aucun commerce partenaire enregistré dans votre municipalité.
+            </p>
+          </div>
+        ) : !fetchError && stores.length === 0 ? (
+          <div className="p-10 text-center bg-card border border-border rounded-xl space-y-2">
+            <Search className="size-8 text-muted-foreground mx-auto" />
+            <h4 className="text-sm font-medium text-foreground">Aucun commerce ne correspond</h4>
+            <p className="text-xs text-muted-foreground">
+              Ajustez vos filtres de recherche ou sélectionnez une autre catégorie.
+            </p>
+            <Button variant="outline" size="sm" onClick={handleResetFilters}>
+              Réinitialiser les filtres
+            </Button>
+          </div>
+        ) : !fetchError ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
+            {stores.map((store) => (
+              <StoreCard key={store.uid} store={store} />
+            ))}
+          </div>
+        ) : null}
+
+        {showPaginationBars && (
+          <CatalogPaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            rowsPerPage={rowsPerPage}
+            isLoading={isLoading}
+            itemLabel="commerces"
+            onPageChange={handleBottomPageChange}
+            onRowsPerPageChange={setRowsPerPage}
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { PageNumberInput } from '@/components/PageNumberInput';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -343,9 +344,12 @@ export function StoreOwnerSelector({
                     <ChevronLeft className="size-3.5" />
                     Précédent
                   </Button>
-                  <span>
-                    Page <strong className="text-foreground">{page + 1}</strong> / {totalPages}
-                  </span>
+                  <PageNumberInput
+                    currentPage={page + 1}
+                    totalPages={totalPages}
+                    separator="/"
+                    onPageSelect={(targetOneBased) => setPage(targetOneBased - 1)}
+                  />
                   <Button
                     type="button"
                     variant="outline"

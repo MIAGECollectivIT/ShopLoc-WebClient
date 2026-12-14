@@ -1,9 +1,13 @@
 ---
+import { ROUTES } from '../config/routes';
 ---
 
 <footer class="border-t py-4 text-center text-xs text-muted-foreground">
-  <div class="max-w-5xl mx-auto px-4 flex items-center justify-between">
+  <div class="max-w-5xl mx-auto px-4 flex flex-wrap items-center justify-between gap-2">
     <p>© 2026 ShopLoc</p>
+    <a href={ROUTES.legal.path} class="hover:underline hover:text-foreground transition-colors">
+      {ROUTES.legal.label}
+    </a>
     <p>Created by MIAGE Lille</p>
   </div>
 </footer>

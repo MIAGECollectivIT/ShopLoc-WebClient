@@ -48,6 +48,12 @@ const MerchantBenchmarkDashboard = React.lazy(() =>
     default: m.MerchantBenchmarkDashboard,
   }))
 );
+
+const MerchantProfitabilityDashboard = React.lazy(() =>
+  import('@/components/MerchantProfitabilityDashboard').then((m) => ({
+    default: m.MerchantProfitabilityDashboard,
+  }))
+);
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { HorizontalSlider } from '@/components/ui/horizontal-slider';
@@ -69,6 +75,7 @@ import {
   Crown,
   Tag,
   BarChart3,
+  TrendingUp,
 } from 'lucide-react';
 
 type MerchantViewMode =
@@ -80,6 +87,7 @@ type MerchantViewMode =
   | 'scan'
   | 'profile'
   | 'benchmark'
+  | 'profitability'
   | 'client';
 
 interface StoreProductsViewProps {
@@ -126,6 +134,7 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
         param === 'scan' ||
         param === 'profile' ||
         param === 'benchmark' ||
+        param === 'profitability' ||
         param === 'client'
       ) {
         setViewMode(param);
@@ -454,6 +463,22 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
 
             <button
               ref={(el) => {
+                tabRefs.current.profitability = el;
+              }}
+              type="button"
+              onClick={() => handleTabChange('profitability')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+                viewMode === 'profitability'
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
+              }`}
+            >
+              <TrendingUp className="size-4 shrink-0" />
+              <span>Rentabilité</span>
+            </button>
+
+            <button
+              ref={(el) => {
                 tabRefs.current.scan = el;
               }}
               type="button"
@@ -510,6 +535,10 @@ export function StoreProductsView({ store }: StoreProductsViewProps) {
             storeCategory={currentStore.category}
             isRevoked={currentStore.status === 'REVOKED'}
           />
+        )}
+
+        {viewMode === 'profitability' && (
+          <MerchantProfitabilityDashboard storeUid={storeUid} storeName={currentStore.name} />
         )}
 
         {viewMode === 'scan' && (
