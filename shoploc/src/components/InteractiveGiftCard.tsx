@@ -8,6 +8,7 @@ import {
 } from '@/components/CatalogItemCard';
 import { useCart } from '@/hooks/useCart';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 import { type LoyaltyGift, getGiftStockStatus } from '@/types/gift';
 import { Coins, Store as StoreIcon, LogIn, ShoppingBag, Check, Lock } from 'lucide-react';
 
@@ -60,7 +61,12 @@ export function InteractiveGiftCard({
     });
     if (res.success) {
       setJustAdded(true);
+      toast.success(`Cadeau "${gift.name}" ajouté au panier !`, {
+        action: { label: 'Voir le panier', href: ROUTES.cart.path },
+      });
       setTimeout(() => setJustAdded(false), 1800);
+    } else {
+      toast.warning(res.message || 'Impossible d’ajouter ce cadeau au panier.');
     }
   };
 

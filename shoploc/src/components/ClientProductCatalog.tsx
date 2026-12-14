@@ -27,6 +27,8 @@ import {
 import { useCart } from '@/hooks/useCart';
 import type { CartItem } from '@/types/cart';
 import { CART_STORAGE_KEY } from '@/lib/cart';
+import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 
 export type { CartItem };
 export { CART_STORAGE_KEY };
@@ -54,9 +56,6 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
 
   // Visual feedback for freshly added product
   const [justAddedUid, setJustAddedUid] = React.useState<string | null>(null);
-
-  // Toast notification
-  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
   // Debounce search input by 300ms
   React.useEffect(() => {
@@ -172,11 +171,12 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
       setJustAddedUid(product.uid);
       setTimeout(() => setJustAddedUid(null), 1200);
       setQuantities((prev) => ({ ...prev, [product.uid]: 1 }));
-      setToastMessage(`${res.quantityAdded ?? qty} × "${product.name}" ajouté au panier !`);
+      toast.success(`${res.quantityAdded ?? qty} × "${product.name}" ajouté au panier !`, {
+        action: { label: 'Voir le panier', href: ROUTES.cart.path },
+      });
     } else {
-      setToastMessage(res.message || 'Article ajouté au panier !');
+      toast.warning(res.message || 'Impossible d’ajouter cet article au panier.');
     }
-    setTimeout(() => setToastMessage(null), 3500);
   };
 
   const hasActiveFilters = searchQuery.trim() !== '' || inStockOnly || sortBy !== 'default';
@@ -184,20 +184,6 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
 
   return (
     <div className="space-y-6">
-      {/* Toast alert */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-foreground text-background px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <Check className="size-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-          <a
-            href="/cart"
-            className="underline ml-2 text-primary-foreground hover:opacity-80 font-semibold"
-          >
-            Voir le panier
-          </a>
-        </div>
-      )}
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>

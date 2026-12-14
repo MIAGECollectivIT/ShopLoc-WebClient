@@ -15,6 +15,7 @@ import {
   type OrderPickupFormValues,
 } from '@/lib/validation/orderPickup';
 import { validateMerchantOrderReady } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import {
   Dialog,
   DialogContent,
@@ -27,15 +28,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import {
-  AlertCircle,
-  AlertTriangle,
-  CalendarClock,
-  CheckCircle2,
-  Loader2,
-  Mail,
-  Sparkles,
-} from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, Loader2, Mail, Sparkles } from 'lucide-react';
 
 export interface ValidateOrderPickupDialogProps {
   open: boolean;
@@ -64,13 +57,11 @@ export function ValidateOrderPickupDialog({
     time: '',
   });
   const [fieldErrors, setFieldErrors] = React.useState<{ date?: string; time?: string }>({});
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   React.useEffect(() => {
     if (!open || !order) return;
     setFieldErrors({});
-    setSubmitError(null);
 
     if (order.pickupDeadline) {
       const existing = new Date(order.pickupDeadline);
@@ -113,7 +104,6 @@ export function ValidateOrderPickupDialog({
   const handleApplyPreset = React.useCallback((preset: QuickPickupPreset) => {
     setValues({ date: preset.date, time: preset.time });
     setFieldErrors({});
-    setSubmitError(null);
   }, []);
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -121,7 +111,6 @@ export function ValidateOrderPickupDialog({
     if (!order || isSubmitting) return;
 
     setFieldErrors({});
-    setSubmitError(null);
 
     const parsed = orderPickupFormSchema.safeParse(values);
     if (!parsed.success) {
@@ -146,7 +135,7 @@ export function ValidateOrderPickupDialog({
       onValidated(updated);
       onOpenChange(false);
     } catch (err: unknown) {
-      setSubmitError(
+      toast.error(
         err instanceof Error
           ? err.message
           : "Impossible d'enregistrer la date limite de retrait. Veuillez réessayer."
@@ -289,16 +278,6 @@ export function ValidateOrderPickupDialog({
                   <strong>{formattedPreview}</strong>.
                 </p>
               </div>
-            </div>
-          )}
-
-          {submitError && (
-            <div
-              role="alert"
-              className="p-2.5 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-xs flex items-center gap-2"
-            >
-              <AlertCircle className="size-4 shrink-0" />
-              <span>{submitError}</span>
             </div>
           )}
 

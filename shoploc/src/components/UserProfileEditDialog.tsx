@@ -13,8 +13,9 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { User, MapPin, Loader2, Check, AlertCircle } from 'lucide-react';
+import { User, MapPin, Loader2 } from 'lucide-react';
 import { updateUserProfile } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import {
   userProfileUpdateSchema,
   type UserProfileUpdateFormData,
@@ -65,10 +66,6 @@ export function UserProfileEditDialog({
   description,
   onSuccess,
 }: UserProfileEditDialogProps) {
-  const [profileSuccessMsg, setProfileSuccessMsg] = React.useState<string | null>(null);
-  const [profileErrorMsg, setProfileErrorMsg] = React.useState<string | null>(null);
-  const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const {
     register,
     handleSubmit,
@@ -83,22 +80,11 @@ export function UserProfileEditDialog({
   React.useEffect(() => {
     if (open) {
       reset(buildProfileDefaults(user));
-      setProfileErrorMsg(null);
-      setProfileSuccessMsg(null);
     }
-    return () => {
-      if (closeTimerRef.current) {
-        clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
-    };
   }, [user, open, reset]);
 
   const onSubmit = async (values: UserProfileUpdateFormData) => {
     if (!user?.id) return;
-
-    setProfileSuccessMsg(null);
-    setProfileErrorMsg(null);
 
     try {
       const updated = await updateUserProfile(user.id, {
@@ -108,16 +94,11 @@ export function UserProfileEditDialog({
         birthDate: values.birthDate.trim(),
       });
 
-      setProfileSuccessMsg('Profil mis à jour avec succès !');
+      toast.success('Profil mis à jour avec succès.', { id: 'user-profile-updated' });
       onSuccess?.(updated);
-      closeTimerRef.current = setTimeout(() => {
-        setProfileSuccessMsg(null);
-        onOpenChange(false);
-      }, 900);
+      onOpenChange(false);
     } catch (err: unknown) {
-      setProfileErrorMsg(
-        err instanceof Error ? err.message : 'Erreur lors de la mise à jour du profil.'
-      );
+      toast.error(err instanceof Error ? err.message : 'Erreur lors de la mise à jour du profil.');
     }
   };
 
@@ -262,20 +243,6 @@ export function UserProfileEditDialog({
                 <p className="text-destructive text-xs">{errors.birthDate.message}</p>
               )}
             </div>
-
-            {profileErrorMsg && (
-              <div className="flex items-center gap-2 text-xs text-destructive bg-destructive/10 p-2.5 rounded-md">
-                <AlertCircle className="size-4 shrink-0" />
-                <span>{profileErrorMsg}</span>
-              </div>
-            )}
-
-            {profileSuccessMsg && (
-              <div className="flex items-center gap-2 text-xs text-green-600 bg-green-500/10 p-2.5 rounded-md">
-                <Check className="size-4 shrink-0" />
-                <span>{profileSuccessMsg}</span>
-              </div>
-            )}
 
             <DialogFooter className="pt-2">
               <Button

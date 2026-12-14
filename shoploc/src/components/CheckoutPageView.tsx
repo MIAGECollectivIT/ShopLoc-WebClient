@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import { getOrderByReference, updateOrderStatus, getWallet, debitWallet } from '@/lib/api';
 import { PaymentSimulatorCard } from '@/components/PaymentSimulatorCard';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 import type { OrderResponse } from '@/types/order';
 import type { PaymentAuthorizationResponse } from '@/types/payment';
 import {
@@ -46,7 +47,6 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
   const [order, setOrder] = React.useState<OrderResponse | null>(null);
   const [loadingOrder, setLoadingOrder] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [paymentError, setPaymentError] = React.useState<string | null>(null);
 
   const [walletBalance, setWalletBalance] = React.useState<number | null>(null);
   const [loadingWallet, setLoadingWallet] = React.useState(true);
@@ -163,7 +163,6 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
   // Handle mode selection
   const handleSelectMode = (mode: SettlementMode) => {
     setSettlementMode(mode);
-    setPaymentError(null);
     if (mode === 'MIXED' && customWalletPart === null) {
       setCustomWalletPart(defaultWalletPart);
     }
@@ -173,7 +172,6 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
   const handleGiftOnlyConfirmation = async () => {
     if (!order) return;
     setIsProcessingPayment(true);
-    setPaymentError(null);
 
     try {
       await updateOrderStatus(order.uid, 'PAID', token || undefined);
@@ -190,9 +188,14 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
         })
       );
 
+      toast.flash({
+        variant: 'success',
+        title: 'Commande cadeau confirmée !',
+        description: `Référence ${order.orderReference}`,
+      });
       window.location.href = ROUTES.orderConfirmation.detail(order.uid);
     } catch (err: unknown) {
-      setPaymentError(
+      toast.error(
         err instanceof Error
           ? err.message
           : 'Erreur lors de la confirmation de votre commande cadeau'
@@ -205,7 +208,6 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
   const handleWalletPayment = async () => {
     if (!order) return;
     setIsProcessingPayment(true);
-    setPaymentError(null);
 
     try {
       const primaryStore = order.storeSummaries?.[0];
@@ -257,10 +259,15 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
         })
       );
 
+      toast.flash({
+        variant: 'success',
+        title: 'Paiement par portefeuille validé !',
+        description: `Commande ${order.orderReference} réglée (${totalAmount.toFixed(2)} €).`,
+      });
       // 5. Redirect to final order confirmation view
       window.location.href = ROUTES.orderConfirmation.detail(order.uid);
     } catch (err: unknown) {
-      setPaymentError(
+      toast.error(
         err instanceof Error ? err.message : 'Erreur lors du règlement avec votre portefeuille'
       );
       setIsProcessingPayment(false);
@@ -271,7 +278,6 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
   const handlePaymentApproved = async (receipt?: PaymentAuthorizationResponse) => {
     if (!order) return;
     setIsProcessingPayment(true);
-    setPaymentError(null);
 
     try {
       let updatedWalletBalance: number | undefined;
@@ -318,10 +324,15 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
         })
       );
 
+      toast.flash({
+        variant: 'success',
+        title: 'Paiement validé avec succès !',
+        description: `Votre commande ${order.orderReference} est confirmée.`,
+      });
       // 5. Redirect to the final order confirmation & recap view
       window.location.href = ROUTES.orderConfirmation.detail(order.uid);
     } catch (err: unknown) {
-      setPaymentError(
+      toast.error(
         err instanceof Error ? err.message : 'Erreur lors de la validation finale du règlement'
       );
       setIsProcessingPayment(false);
@@ -422,13 +433,6 @@ export function CheckoutPageView({ initialOrderReference }: CheckoutPageViewProp
           <span>Modifier mon panier</span>
         </Button>
       </div>
-
-      {paymentError && (
-        <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive flex items-center gap-2 text-sm">
-          <AlertTriangle className="size-4 shrink-0" />
-          <span>{paymentError}</span>
-        </div>
-      )}
 
       {/* 0.00 EUR Gift-only confirmation OR Standard Payment method selection */}
       {isGiftOnlyOrder ? (

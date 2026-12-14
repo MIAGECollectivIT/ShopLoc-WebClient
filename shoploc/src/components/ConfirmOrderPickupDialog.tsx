@@ -15,7 +15,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { AlertCircle, Keyboard, Loader2, PackageCheck, QrCode } from 'lucide-react';
+import { Keyboard, Loader2, PackageCheck, QrCode } from 'lucide-react';
+import { toast } from '@/lib/toast';
 
 export interface ConfirmOrderPickupDialogProps {
   open: boolean;
@@ -39,7 +40,6 @@ export function ConfirmOrderPickupDialog({
   const [mode, setMode] = React.useState<'manual' | 'qr'>('qr');
   const [pickupCode, setPickupCode] = React.useState('');
   const [fieldError, setFieldError] = React.useState<string | null>(null);
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   React.useEffect(() => {
@@ -47,7 +47,6 @@ export function ConfirmOrderPickupDialog({
       setMode('qr');
       setPickupCode('');
       setFieldError(null);
-      setSubmitError(null);
       setIsSubmitting(false);
     }
   }, [open, order?.orderReference]);
@@ -56,7 +55,6 @@ export function ConfirmOrderPickupDialog({
     async (rawCode: string) => {
       if (!order || isSubmitting) return;
       setFieldError(null);
-      setSubmitError(null);
 
       const parsed = confirmPickupCodeSchema.safeParse({ pickupCode: rawCode });
       if (!parsed.success) {
@@ -74,7 +72,7 @@ export function ConfirmOrderPickupDialog({
         onConfirmed(updated);
         onOpenChange(false);
       } catch (err: unknown) {
-        setSubmitError(
+        toast.error(
           err instanceof Error ? err.message : 'Impossible de confirmer le retrait en boutique.'
         );
       } finally {
@@ -140,13 +138,6 @@ export function ConfirmOrderPickupDialog({
             <span>Saisie manuelle</span>
           </Button>
         </div>
-
-        {submitError && (
-          <div className="p-2.5 rounded-lg bg-destructive/10 text-destructive text-xs flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{submitError}</span>
-          </div>
-        )}
 
         {mode === 'manual' ? (
           <form onSubmit={handleFormSubmit} className="space-y-4">

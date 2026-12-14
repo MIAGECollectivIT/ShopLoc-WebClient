@@ -36,6 +36,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { toast } from '@/lib/toast';
 
 export interface PhysicalGiftRedemptionViewProps {
   storeUid: string;
@@ -75,7 +76,6 @@ export function PhysicalGiftRedemptionView({
   const [isVerifyingBalance, setIsVerifyingBalance] = React.useState(false);
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [validationError, setValidationError] = React.useState<string | null>(null);
   const idempotencyKeyRef = React.useRef<string | null>(null);
 
   const customerLookupId = customer.publicId || customer.clientCode;
@@ -88,11 +88,15 @@ export function PhysicalGiftRedemptionView({
       const items = await getStoreGifts(storeUid, false);
       setGifts(items);
     } catch (err: unknown) {
-      setGiftsError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Impossible de charger les cadeaux fidélité du commerce.'
-      );
+          : 'Impossible de charger les cadeaux fidélité du commerce.';
+      setGiftsError(msg);
+      toast.error(msg, {
+        id: `physical-gifts-load-error-${storeUid}`,
+        action: { label: 'Réessayer', onClick: () => void loadGifts() },
+      });
     } finally {
       setIsLoadingGifts(false);
     }
@@ -105,9 +109,12 @@ export function PhysicalGiftRedemptionView({
       const balance = await getCustomerPointsBalanceForMerchant(customerLookupId);
       setCustomerPoints(balance);
     } catch (err: unknown) {
-      setPointsError(
-        err instanceof Error ? err.message : 'Impossible de récupérer le solde de points du client.'
-      );
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Impossible de récupérer le solde de points du client.';
+      setPointsError(msg);
+      toast.error(msg, { id: 'physical-gifts-points-error' });
     } finally {
       setIsLoadingPoints(false);
     }
@@ -134,7 +141,6 @@ export function PhysicalGiftRedemptionView({
   }, [loadGifts, loadCustomerPoints, customer.publicId]);
 
   const handleIncrement = (gift: LoyaltyGift) => {
-    setValidationError(null);
     idempotencyKeyRef.current = null;
     setSelectedQuantities((prev) => {
       const current = prev[gift.uid] ?? 0;
@@ -144,7 +150,6 @@ export function PhysicalGiftRedemptionView({
   };
 
   const handleDecrement = (gift: LoyaltyGift) => {
-    setValidationError(null);
     idempotencyKeyRef.current = null;
     setSelectedQuantities((prev) => {
       const current = prev[gift.uid] ?? 0;
@@ -158,7 +163,6 @@ export function PhysicalGiftRedemptionView({
   };
 
   const handleRemove = (gift: LoyaltyGift) => {
-    setValidationError(null);
     idempotencyKeyRef.current = null;
     setSelectedQuantities((prev) => {
       const next = { ...prev };
@@ -214,7 +218,7 @@ export function PhysicalGiftRedemptionView({
 
     if (freshBalance < totalSelectedPoints) {
       const missing = (totalSelectedPoints - freshBalance).toFixed(1);
-      setValidationError(
+      toast.error(
         `Solde insuffisant au moment de la vérification : le client dispose de ${freshBalance.toFixed(1)} pts pour un total de ${totalSelectedPoints} pts (il manque ${missing} pts).`
       );
       return false;
@@ -230,7 +234,6 @@ export function PhysicalGiftRedemptionView({
   const handleRequestValidation = async () => {
     if (selectedItems.length === 0) return;
 
-    setValidationError(null);
     setIsVerifyingBalance(true);
 
     try {
@@ -245,7 +248,7 @@ export function PhysicalGiftRedemptionView({
       }
       setIsConfirmDialogOpen(true);
     } catch (err: unknown) {
-      setValidationError(
+      toast.error(
         err instanceof Error
           ? err.message
           : 'Impossible de vérifier le solde du client avant confirmation.'
@@ -258,7 +261,6 @@ export function PhysicalGiftRedemptionView({
   const handleConfirmRedemption = async () => {
     if (isSubmitting || selectedItems.length === 0) return;
 
-    setValidationError(null);
     setIsSubmitting(true);
 
     try {
@@ -280,9 +282,10 @@ export function PhysicalGiftRedemptionView({
 
       idempotencyKeyRef.current = null;
       setIsConfirmDialogOpen(false);
+      toast.success('Remise des cadeaux fidélité validée avec succès !');
       onSuccess(response);
     } catch (err: unknown) {
-      setValidationError(
+      toast.error(
         err instanceof Error ? err.message : 'Erreur lors de la validation de la remise de lots.'
       );
       setIsConfirmDialogOpen(false);
@@ -380,16 +383,6 @@ export function PhysicalGiftRedemptionView({
 
         {/* Live Accumulation & Validation Bar */}
         <CardContent className="pt-0 space-y-3">
-          {validationError && (
-            <div
-              className="p-3 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs flex items-start gap-2"
-              role="alert"
-            >
-              <AlertCircle className="size-4 shrink-0 mt-0.5" />
-              <span>{validationError}</span>
-            </div>
-          )}
-
           <div
             className={cn(
               'p-4 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors',

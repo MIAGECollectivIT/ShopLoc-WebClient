@@ -23,6 +23,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { toast } from '@/lib/toast';
 
 interface ClickAndCollectItineraryCardProps {
   orderReference?: string;
@@ -37,7 +38,6 @@ export function ClickAndCollectItineraryCard({
 }: ClickAndCollectItineraryCardProps) {
   const [itinerary, setItinerary] = React.useState<OptimizeItineraryResponse | null>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
-  const [error, setError] = React.useState<string | null>(null);
 
   // User preferences
   const [transportMode, setTransportMode] = React.useState<TransportMode>('DRIVING');
@@ -52,7 +52,6 @@ export function ClickAndCollectItineraryCard({
 
   const fetchItinerary = React.useCallback(async () => {
     setIsLoading(true);
-    setError(null);
     try {
       let res: OptimizeItineraryResponse;
       const originLat = userCoords ? userCoords.latitude : null;
@@ -81,8 +80,9 @@ export function ClickAndCollectItineraryCard({
 
       setItinerary(res);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Impossible de calculer l'itinéraire de retrait"
+      toast.error(
+        err instanceof Error ? err.message : "Impossible de calculer l'itinéraire de retrait",
+        { id: 'itinerary-fetch-error' }
       );
     } finally {
       setIsLoading(false);
@@ -95,7 +95,7 @@ export function ClickAndCollectItineraryCard({
 
   const handleUseCurrentPosition = () => {
     if (!navigator.geolocation) {
-      setError('La géolocalisation n’est pas supportée par votre navigateur.');
+      toast.error('La géolocalisation n’est pas supportée par votre navigateur.');
       return;
     }
     setIsLocating(true);
@@ -110,7 +110,7 @@ export function ClickAndCollectItineraryCard({
       },
       () => {
         setIsLocating(false);
-        setError('Impossible de récupérer votre position géographique.');
+        toast.error('Impossible de récupérer votre position géographique.');
       },
       { timeout: 8000 }
     );
@@ -238,14 +238,6 @@ export function ClickAndCollectItineraryCard({
               <Loader2 className="size-4 animate-spin text-primary" />
               <span>Calcul de la tournée optimale en cours...</span>
             </div>
-          </div>
-        )}
-
-        {/* Error notice */}
-        {error && !isLoading && (
-          <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-xs text-destructive flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
           </div>
         )}
 

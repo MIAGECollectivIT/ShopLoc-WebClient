@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { productSchema, ACCEPTED_IMAGE_TYPES, MAX_FILE_SIZE_BYTES } from '@/lib/validation/product';
 import { createProduct, updateProduct } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { resolveProductImageUrl, compressImageForUpload } from '@/lib/image';
 import { ProductImage } from '@/components/ProductImage';
 import type { Product } from '@/types/product';
@@ -58,7 +59,6 @@ export function ProductFormDialog({
   const [isImageRemoved, setIsImageRemoved] = React.useState(false);
 
   const [errors, setErrors] = React.useState<Record<string, string>>({});
-  const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -102,7 +102,6 @@ export function ProductFormDialog({
       fileInputRef.current.value = '';
     }
     setErrors({});
-    setServerError(null);
   }, [product, isOpen, storeUid]);
 
   // Revoke object URL when unmounting or replacing
@@ -200,7 +199,6 @@ export function ProductFormDialog({
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
     setErrors({});
-    setServerError(null);
 
     // Zod validation (do not validate URL when uploading a binary file or clearing)
     const rawValues = {
@@ -281,7 +279,7 @@ export function ProductFormDialog({
       onSuccess(saved);
       onClose();
     } catch (err: unknown) {
-      setServerError(
+      toast.error(
         err instanceof Error
           ? err.message
           : 'Une erreur inattendue est survenue lors de l’enregistrement.'
@@ -311,13 +309,6 @@ export function ProductFormDialog({
             </div>
           </div>
         </DialogHeader>
-
-        {serverError && (
-          <div className="border border-destructive/50 bg-destructive/10 p-3 rounded-lg text-destructive text-xs flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <p>{serverError}</p>
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
           {/* Reference & Name */}

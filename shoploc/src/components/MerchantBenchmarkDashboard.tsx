@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, XAxis, YAxis } from 'recharts';
 import { getStoreBenchmark } from '@/lib/api/observability';
 import { clearClientApiCache } from '@/lib/api/core';
+import { toast } from '@/lib/toast';
 import { calculatePointsEuroEquivalent } from '@/lib/validation/loyalty';
 import type { BenchmarkPeriod, StoreBenchmarkResponse } from '@/types/observability';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -175,11 +176,18 @@ export function MerchantBenchmarkDashboard({
           setAvailableCategories(response.availableCategories);
         }
       } catch (err: unknown) {
-        setError(
+        const msg =
           err instanceof Error
             ? err.message
-            : 'Une erreur est survenue lors du chargement du benchmark.'
-        );
+            : 'Une erreur est survenue lors du chargement du benchmark.';
+        setError(msg);
+        toast.error(msg, {
+          id: `merchant-benchmark-error-${storeUid}`,
+          action: {
+            label: 'Réessayer',
+            onClick: () => void loadBenchmark(selectedPeriod, selectedComparison, true),
+          },
+        });
       } finally {
         setIsLoading(false);
       }

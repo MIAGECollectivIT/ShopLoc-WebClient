@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { QrCode, Copy, Check, Sparkles, Smartphone, IdCard, Maximize2 } from 'lucide-react';
 import { cn } from 'cn';
+import { toast } from '@/lib/toast';
 
 export interface ClientQrCodeCardProps {
   clientCode: string;
@@ -72,9 +73,10 @@ export function ClientQrCodeCard({ clientCode, userName, className }: ClientQrCo
     try {
       await navigator.clipboard.writeText(clientCode.trim());
       setCopied(true);
+      toast.success('Code client copié dans le presse-papiers.');
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Erreur lors de la copie du code:', err);
+    } catch {
+      toast.error('Impossible de copier le code client.');
     }
   };
 

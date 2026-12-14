@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Car, Plus, Pencil, Trash2, Check, X, AlertCircle, Loader2 } from 'lucide-react';
+import { toast } from '@/lib/toast';
 import { FrenchLicensePlateBadge } from './FrenchLicensePlateBadge';
 import { LicensePlateLegalNotice } from './LicensePlateLegalNotice';
 import {
@@ -42,8 +43,6 @@ export function ManageVehiclesDialog({
   const [editingPlate, setEditingPlate] = React.useState<string | null>(null);
   const [confirmDeletePlate, setConfirmDeletePlate] = React.useState<string | null>(null);
   const [inputError, setInputError] = React.useState<string | null>(null);
-  const [actionError, setActionError] = React.useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   // Reset form state when dialog opens or closes
@@ -53,8 +52,6 @@ export function ManageVehiclesDialog({
       setEditingPlate(null);
       setConfirmDeletePlate(null);
       setInputError(null);
-      setActionError(null);
-      setSuccessMessage(null);
       setIsSubmitting(false);
     }
   }, [open]);
@@ -78,8 +75,6 @@ export function ManageVehiclesDialog({
     const rawVal = e.target.value.toUpperCase();
     setInputValue(rawVal);
     setInputError(null);
-    setActionError(null);
-    setSuccessMessage(null);
 
     if (rawVal.trim().length > 0) {
       const result = licensePlateSchema.safeParse(rawVal);
@@ -101,8 +96,6 @@ export function ManageVehiclesDialog({
     setEditingPlate(plate);
     setInputValue(plate);
     setInputError(null);
-    setActionError(null);
-    setSuccessMessage(null);
     setConfirmDeletePlate(null);
   };
 
@@ -110,7 +103,6 @@ export function ManageVehiclesDialog({
     setEditingPlate(null);
     setInputValue('');
     setInputError(null);
-    setActionError(null);
   };
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
@@ -134,24 +126,22 @@ export function ManageVehiclesDialog({
     }
 
     setIsSubmitting(true);
-    setActionError(null);
-    setSuccessMessage(null);
 
     try {
       if (editingPlate) {
         if (editingPlate.toUpperCase() !== finalPlate.toUpperCase() && onUpdatePlate) {
           await onUpdatePlate(editingPlate, finalPlate);
         }
-        setSuccessMessage(`La plaque ${finalPlate} a été mise à jour avec succès.`);
+        toast.success(`La plaque ${finalPlate} a été mise à jour avec succès.`);
         setEditingPlate(null);
       } else if (onAddPlate) {
         await onAddPlate(finalPlate);
-        setSuccessMessage(`La plaque ${finalPlate} a été ajoutée à vos véhicules.`);
+        toast.success(`La plaque ${finalPlate} a été ajoutée à vos véhicules.`);
       }
       setInputValue('');
       setInputError(null);
     } catch (err: unknown) {
-      setActionError(
+      toast.error(
         err instanceof Error
           ? err.message
           : "Une erreur est survenue lors de l'enregistrement de la plaque."
@@ -163,19 +153,17 @@ export function ManageVehiclesDialog({
 
   const handleDelete = async (plate: string) => {
     setIsSubmitting(true);
-    setActionError(null);
-    setSuccessMessage(null);
     try {
       if (onDeletePlate) {
         await onDeletePlate(plate);
       }
-      setSuccessMessage(`La plaque ${plate} a été supprimée.`);
+      toast.success(`La plaque ${plate} a été supprimée.`);
       if (editingPlate === plate) {
         cancelEdit();
       }
       setConfirmDeletePlate(null);
     } catch (err: unknown) {
-      setActionError(
+      toast.error(
         err instanceof Error
           ? err.message
           : 'Une erreur est survenue lors de la suppression de la plaque.'
@@ -201,22 +189,6 @@ export function ManageVehiclesDialog({
 
         {/* GDPR legal notice */}
         <LicensePlateLegalNotice />
-
-        {/* Success message */}
-        {successMessage && (
-          <div className="flex items-center gap-2 p-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs">
-            <Check className="size-4 shrink-0" />
-            <span>{successMessage}</span>
-          </div>
-        )}
-
-        {/* Global action error message (API) */}
-        {actionError && (
-          <div className="flex items-center gap-2 p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-xs">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{actionError}</span>
-          </div>
-        )}
 
         {/* Add / edit vehicle form */}
         <form onSubmit={handleSubmit} className="p-4 rounded-xl border bg-muted/20 space-y-3">

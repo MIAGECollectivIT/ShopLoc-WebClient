@@ -4,18 +4,8 @@ import type { CitizenCardEmailSettingResponse } from '@/types/settings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import {
-  Mail,
-  CheckCircle2,
-  AlertCircle,
-  RotateCcw,
-  Save,
-  Clock,
-  User,
-  ShieldAlert,
-  Info,
-  Loader2,
-} from 'lucide-react';
+import { Mail, RotateCcw, Save, Clock, User, ShieldAlert, Info, Loader2 } from 'lucide-react';
+import { toast } from '@/lib/toast';
 
 const EMAIL_REGEX = /^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
@@ -32,8 +22,6 @@ export function AdminSettingsTab({ initialSetting = null }: AdminSettingsTabProp
   const [emailInput, setEmailInput] = React.useState<string>(
     initialSetting?.email || initialSetting?.effectiveEmail || ''
   );
-  const [error, setError] = React.useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
 
   const activeEmail =
     setting?.email ||
@@ -45,7 +33,6 @@ export function AdminSettingsTab({ initialSetting = null }: AdminSettingsTabProp
 
   const fetchSetting = React.useCallback(async () => {
     setIsLoading(true);
-    setError(null);
     try {
       const data = await getCitizenCardEmailSetting();
       setSetting(data);
@@ -53,7 +40,10 @@ export function AdminSettingsTab({ initialSetting = null }: AdminSettingsTabProp
       setEmailInput(email);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Impossible de charger les paramètres.';
-      setError(message);
+      toast.error(message, {
+        id: 'admin-settings-load-error',
+        action: { label: 'Réessayer', onClick: () => void fetchSetting() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -73,24 +63,22 @@ export function AdminSettingsTab({ initialSetting = null }: AdminSettingsTabProp
   const handleSave = async (emailToSave: string) => {
     const trimmed = emailToSave.trim();
     if (!EMAIL_REGEX.test(trimmed)) {
-      setError('Format d’adresse e-mail invalide.');
+      toast.error('Format d’adresse e-mail invalide.');
       return;
     }
 
     setIsSaving(true);
-    setError(null);
-    setSuccessMessage(null);
 
     try {
       const updated = await updateCitizenCardEmailSetting(trimmed);
       setSetting(updated);
       const savedEmail = updated.email || updated.effectiveEmail || trimmed;
       setEmailInput(savedEmail);
-      setSuccessMessage('L’adresse e-mail du service citoyen a été mise à jour avec succès.');
+      toast.success('L’adresse e-mail du service citoyen a été mise à jour avec succès.');
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Erreur lors de l’enregistrement de l’adresse.';
-      setError(message);
+      toast.error(message);
     } finally {
       setIsSaving(false);
     }
@@ -137,41 +125,6 @@ export function AdminSettingsTab({ initialSetting = null }: AdminSettingsTabProp
           <span>Actualiser</span>
         </Button>
       </div>
-
-      {/* Global Alerts */}
-      {error && (
-        <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-4 text-destructive flex items-center justify-between text-sm">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setError(null)}
-            className="h-7 px-2 text-xs hover:bg-destructive/10"
-          >
-            Fermer
-          </Button>
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-emerald-600 dark:text-emerald-400 flex items-center justify-between text-sm">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0" />
-            <span>{successMessage}</span>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setSuccessMessage(null)}
-            className="h-7 px-2 text-xs hover:bg-emerald-500/10"
-          >
-            Fermer
-          </Button>
-        </div>
-      )}
 
       {/* Main Settings Card */}
       <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden">

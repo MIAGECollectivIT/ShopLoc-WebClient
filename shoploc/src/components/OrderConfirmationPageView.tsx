@@ -14,6 +14,7 @@ import {
   triggerBlobDownload,
 } from '@/lib/api';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 import type { OrderResponse } from '@/types/order';
 import type { Store } from '@/types/store';
 import type { PaymentAuthorizationResponse } from '@/types/payment';
@@ -91,7 +92,6 @@ export function OrderConfirmationPageView({
   );
   const [settlementInfo, setSettlementInfo] = React.useState<SettlementBreakdown | null>(null);
   const [isDownloading, setIsDownloading] = React.useState(false);
-  const [downloadError, setDownloadError] = React.useState<string | null>(null);
 
   // Loyalty points credited / debited
   const [loyaltyPointsEarned, setLoyaltyPointsEarned] = React.useState<number | null>(null);
@@ -104,7 +104,6 @@ export function OrderConfirmationPageView({
     const targetId = order.uid;
     try {
       setIsDownloading(true);
-      setDownloadError(null);
       const { blob, filename } = await downloadOrderReceiptPdf(
         targetId,
         token || undefined,
@@ -112,9 +111,12 @@ export function OrderConfirmationPageView({
         order.status
       );
       triggerBlobDownload(blob, filename);
+      toast.success(
+        order.status === 'COMPLETED' ? 'Facture PDF téléchargée.' : 'Bon de retrait PDF téléchargé.'
+      );
     } catch (err) {
       console.error('Erreur téléchargement PDF:', err);
-      setDownloadError(
+      toast.error(
         err instanceof Error
           ? err.message
           : order.status === 'COMPLETED'
@@ -663,14 +665,6 @@ export function OrderConfirmationPageView({
           );
         })}
       </div>
-
-      {/* Error alert if download fails */}
-      {downloadError && (
-        <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
-          <AlertTriangle className="size-4 shrink-0" />
-          <span>{downloadError}</span>
-        </div>
-      )}
 
       {/* 4. Actions bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t">

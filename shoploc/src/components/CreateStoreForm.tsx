@@ -42,13 +42,13 @@ import {
 } from '@/lib/api';
 import { resolveStoreImageUrl, compressImageForUpload } from '@/lib/image';
 import { getAuthUser } from '@/lib/auth';
+import { toast } from '@/lib/toast';
 import { ROUTES } from '@/config/routes';
 import type { StoreResponse, Store as StoreType, StorePatchRequest } from '@/types/store';
 import {
   Store,
   Tag,
   Loader2,
-  AlertCircle,
   CheckCircle2,
   PlusCircle,
   Edit,
@@ -428,7 +428,6 @@ export function StoreForm({
   const isEditing = mode === 'edit';
   const isReactivating = mode === 'reactivate';
   const modeConfig = STORE_FORM_MODE_CONFIG[mode];
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [createdStore, setCreatedStore] = React.useState<StoreResponse | null>(null);
 
   const initialImageUrl = React.useMemo(() => {
@@ -485,7 +484,6 @@ export function StoreForm({
   }, [initialStore, isMerchant, currentUser?.id, reset, setValue, trigger]);
 
   const onSubmit = async (values: CreateStoreFormData) => {
-    setErrorMessage(null);
     try {
       if ((isReactivating || isEditing) && initialStore) {
         const storeId = initialStore.uid || String(initialStore.id);
@@ -505,6 +503,12 @@ export function StoreForm({
           }
         }
         await uploadStoreImageSafe(storeId, imageFile);
+        toast.success(
+          isReactivating
+            ? `Le commerce "${response.name}" a été réactivé avec succès.`
+            : `Le commerce "${response.name}" a été mis à jour avec succès.`,
+          { id: 'store-form-saved' }
+        );
         onSuccess?.(response);
       } else {
         const payload = {
@@ -520,6 +524,9 @@ export function StoreForm({
 
         const response = await createStore(payload);
         await uploadStoreImageSafe(response.uid || String(response.id), imageFile);
+        toast.success(`Le commerce "${response.name}" a été créé avec succès.`, {
+          id: 'store-form-saved',
+        });
         if (onSuccess) {
           onSuccess(response);
         } else {
@@ -527,7 +534,7 @@ export function StoreForm({
         }
       }
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : modeConfig.fallbackError);
+      toast.error(err instanceof Error ? err.message : modeConfig.fallbackError);
     }
   };
 
@@ -542,14 +549,6 @@ export function StoreForm({
 
   const formFields = (
     <div className="space-y-4 py-2">
-      {/* Global error alert */}
-      {errorMessage && (
-        <div className="border border-destructive/50 bg-destructive/10 p-3 rounded-lg flex items-center gap-2 text-destructive text-sm">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
       {/* Partner user account selection */}
       <Field>
         <FieldLabel htmlFor="ownerUid">

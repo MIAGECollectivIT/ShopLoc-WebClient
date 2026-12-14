@@ -15,15 +15,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import {
-  AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
-  CreditCard,
-  PlusCircle,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react';
+import { AlertCircle, CreditCard, PlusCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { toast } from '@/lib/toast';
 
 const PRESET_AMOUNTS = [10, 20, 50, 100];
 const MIN_RELOAD_AMOUNT = 5.0;
@@ -75,8 +68,6 @@ export function WalletReloadCard({
   const [expiryDate, setExpiryDate] = React.useState<string>('12/28');
   const [cvc, setCvc] = React.useState<string>('421');
   const [isSubmittingReload, setIsSubmittingReload] = React.useState(false);
-  const [reloadSuccessMessage, setReloadSuccessMessage] = React.useState<string | null>(null);
-  const [reloadErrorMessage, setReloadErrorMessage] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (user?.firstName || user?.lastName) {
@@ -104,22 +95,21 @@ export function WalletReloadCard({
     }
 
     setIsSubmittingReload(true);
-    setReloadSuccessMessage(null);
-    setReloadErrorMessage(null);
 
     try {
       const updatedWallet = await reloadWallet(parsedAmount, 'tok_visa_4242', token || undefined);
-      setReloadSuccessMessage(
-        `Votre porte-monnaie a été rechargé de ${parsedAmount.toFixed(2)} € avec succès !`
-      );
+      toast.success('Rechargement réussi !', {
+        description: `Votre porte-monnaie a été rechargé de ${parsedAmount.toFixed(2)} € avec succès.`,
+      });
       await onReloadSuccess(updatedWallet);
     } catch (err: unknown) {
       console.error('Erreur rechargement:', err);
-      setReloadErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Échec du rechargement. Veuillez vérifier vos coordonnées bancaires.'
-      );
+      toast.error('Échec du rechargement', {
+        description:
+          err instanceof Error
+            ? err.message
+            : 'Veuillez vérifier vos coordonnées bancaires et réessayer.',
+      });
     } finally {
       setIsSubmittingReload(false);
     }
@@ -148,26 +138,6 @@ export function WalletReloadCard({
 
       <form onSubmit={handleReload} className="flex flex-1 flex-col">
         <CardContent className="space-y-5 pb-6 flex-1">
-          {reloadSuccessMessage && (
-            <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 flex items-start gap-3">
-              <CheckCircle2 className="size-5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <div className="text-sm">
-                <p className="font-semibold">Rechargement réussi !</p>
-                <p className="text-xs mt-0.5">{reloadSuccessMessage}</p>
-              </div>
-            </div>
-          )}
-
-          {reloadErrorMessage && (
-            <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive flex items-start gap-3">
-              <AlertTriangle className="size-5 mt-0.5 shrink-0" />
-              <div className="text-sm">
-                <p className="font-semibold">Échec du rechargement</p>
-                <p className="text-xs mt-0.5">{reloadErrorMessage}</p>
-              </div>
-            </div>
-          )}
-
           <div className="space-y-3">
             <Label htmlFor="reload-amount" className="text-xs font-semibold text-foreground">
               1. Choisissez le montant à créditer
@@ -183,8 +153,6 @@ export function WalletReloadCard({
                   className="font-bold text-xs h-9 cursor-pointer transition-all"
                   onClick={() => {
                     setReloadAmountInput(preset.toFixed(2));
-                    setReloadSuccessMessage(null);
-                    setReloadErrorMessage(null);
                   }}
                 >
                   +{preset} €
@@ -202,8 +170,6 @@ export function WalletReloadCard({
                 value={reloadAmountInput}
                 onChange={(e) => {
                   setReloadAmountInput(e.target.value);
-                  setReloadSuccessMessage(null);
-                  setReloadErrorMessage(null);
                 }}
                 placeholder="Montant (ex: 25.00)"
                 className={`text-base font-semibold pr-10 ${

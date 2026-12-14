@@ -13,17 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  AlertCircle,
-  Ban,
-  Check,
-  Loader2,
-  Mail,
-  Search,
-  Store as StoreIcon,
-  Unlink,
-  Users,
-} from 'lucide-react';
+import { Ban, Check, Loader2, Mail, Search, Store as StoreIcon, Unlink, Users } from 'lucide-react';
+import { toast } from '@/lib/toast';
 
 type StoreResolutionAction = 'REASSIGN' | 'REVOKE';
 
@@ -52,7 +43,6 @@ export function AdminRevokeUserModal({
   const [reason, setReason] = React.useState('');
   const [isLoadingData, setIsLoadingData] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!open || !user) {
@@ -60,7 +50,6 @@ export function AdminRevokeUserModal({
     }
 
     let cancelled = false;
-    setError(null);
     setReason('');
     setPartnerSearch('');
     setResolutions({});
@@ -95,7 +84,7 @@ export function AdminRevokeUserModal({
         setResolutions(initialResolutions);
       } catch (err) {
         if (!cancelled) {
-          setError(
+          toast.error(
             err instanceof Error
               ? err.message
               : 'Impossible de charger les commerces actifs de cet utilisateur.'
@@ -172,7 +161,6 @@ export function AdminRevokeUserModal({
     if (!user || !allStoresResolved) return;
 
     setIsSubmitting(true);
-    setError(null);
 
     try {
       const summaryParts: string[] = [];
@@ -208,7 +196,7 @@ export function AdminRevokeUserModal({
       onSuccess(revokedUser, msg);
       onOpenChange(false);
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof Error ? err.message : 'Une erreur est survenue lors de la révocation.'
       );
     } finally {
@@ -234,13 +222,6 @@ export function AdminRevokeUserModal({
             la plateforme et ses sessions actives seront immédiatement bloqués.
           </DialogDescription>
         </DialogHeader>
-
-        {error && (
-          <div className="p-3 text-xs rounded-md bg-destructive/10 text-destructive border border-destructive/20 flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
 
         <div className="space-y-4 py-1 overflow-y-auto pr-1 flex-1">
           {isLoadingData ? (

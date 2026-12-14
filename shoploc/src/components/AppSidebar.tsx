@@ -13,6 +13,7 @@ import {
   SidebarSeparator,
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -390,6 +391,7 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
               onClick={async () => {
                 if (window.confirm('Voulez-vous vous déconnecter de ShopLoc ?')) {
                   await logoutUser();
+                  toast.flash({ variant: 'info', title: 'Vous avez été déconnecté.' });
                   window.location.href = '/login';
                 }
               }}

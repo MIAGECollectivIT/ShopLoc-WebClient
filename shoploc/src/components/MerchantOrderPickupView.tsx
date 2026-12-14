@@ -4,6 +4,7 @@ import { ROUTES } from '@/config/routes';
 import { formatMoney } from '@/lib/format';
 import { confirmPickupCodeSchema } from '@/lib/validation/orderPickup';
 import { lookupMerchantOrderByPickupCode, markMerchantOrderPickedUp } from '@/lib/api';
+import { toast } from '@/lib/toast';
 const ClientCameraScanner = React.lazy(() =>
   import('@/components/ClientCameraScanner').then((m) => ({
     default: m.ClientCameraScanner,
@@ -24,7 +25,6 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  AlertCircle,
   ArrowLeft,
   Camera,
   CheckCircle2,
@@ -32,7 +32,6 @@ import {
   Loader2,
   PackageCheck,
   QrCode,
-  RefreshCw,
   Search,
   ShoppingBag,
   Store,
@@ -60,7 +59,6 @@ export function MerchantOrderPickupView({
   const [mode, setMode] = React.useState<'qr' | 'manual'>('qr');
   const [pickupCode, setPickupCode] = React.useState(initialCode ?? '');
   const [fieldError, setFieldError] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
   const [isLookingUp, setIsLookingUp] = React.useState(Boolean(initialCode));
   const [isConfirming, setIsConfirming] = React.useState(false);
   const [matchedOrder, setMatchedOrder] = React.useState<MerchantStoreOrderResponse | null>(null);
@@ -76,7 +74,6 @@ export function MerchantOrderPickupView({
     async (rawCode: string) => {
       if (isLookingUpRef.current) return;
       setFieldError(null);
-      setError(null);
 
       const parsed = confirmPickupCodeSchema.safeParse({ pickupCode: rawCode });
       if (!parsed.success) {
@@ -95,15 +92,23 @@ export function MerchantOrderPickupView({
       } catch (err: unknown) {
         setMatchedOrder(null);
         setVerifiedCode('');
-        setError(
-          err instanceof Error ? err.message : 'Aucune commande prête trouvée pour ce code.'
+        toast.error(
+          err instanceof Error ? err.message : 'Aucune commande prête trouvée pour ce code.',
+          initialCode
+            ? {
+                action: {
+                  label: 'Réessayer',
+                  onClick: () => void handleLookup(rawCode),
+                },
+              }
+            : undefined
         );
       } finally {
         isLookingUpRef.current = false;
         setIsLookingUp(false);
       }
     },
-    [storeUid]
+    [storeUid, initialCode]
   );
 
   React.useEffect(() => {
@@ -116,7 +121,6 @@ export function MerchantOrderPickupView({
     if (!matchedOrder || !verifiedCode || isConfirming) return;
     try {
       setIsConfirming(true);
-      setError(null);
       const updated = await markMerchantOrderPickedUp(
         storeUid,
         matchedOrder.orderReference,
@@ -125,8 +129,9 @@ export function MerchantOrderPickupView({
       setConfirmedOrder(updated);
       setMatchedOrder(null);
       setVerifiedCode('');
+      toast.success(`Retrait confirmé pour la commande ${updated.orderReference}.`);
     } catch (err: unknown) {
-      setError(
+      toast.error(
         err instanceof Error ? err.message : 'Impossible de confirmer le retrait de la commande.'
       );
     } finally {
@@ -140,7 +145,6 @@ export function MerchantOrderPickupView({
     setVerifiedCode('');
     setPickupCode('');
     setFieldError(null);
-    setError(null);
   }, []);
 
   return (
@@ -188,7 +192,7 @@ export function MerchantOrderPickupView({
       )}
 
       {/* Initial lookup loading skeleton */}
-      {!confirmedOrder && !matchedOrder && isLookingUp && initialCode && !error && (
+      {!confirmedOrder && !matchedOrder && isLookingUp && initialCode && (
         <Card className="w-full border-border bg-card shadow-md">
           <CardHeader className="space-y-2">
             <Skeleton className="h-5 w-44" />
@@ -236,16 +240,6 @@ export function MerchantOrderPickupView({
           </CardHeader>
 
           <CardContent className="space-y-4">
-            {error && (
-              <div
-                className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2"
-                role="alert"
-              >
-                <AlertCircle className="size-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
             <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-3 text-sm">
               {matchedOrder.clientCode && (
                 <div className="flex items-center justify-between text-xs">
@@ -320,7 +314,7 @@ export function MerchantOrderPickupView({
       )}
 
       {/* Standalone scan / lookup fallback when no code or after reset/error */}
-      {!confirmedOrder && !matchedOrder && !(isLookingUp && initialCode && !error) && (
+      {!confirmedOrder && !matchedOrder && !(isLookingUp && initialCode) && (
         <Card className="w-full border-border bg-card shadow-md">
           <CardHeader className="text-center pb-4">
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -357,7 +351,6 @@ export function MerchantOrderPickupView({
                   size="sm"
                   onClick={() => {
                     setMode('qr');
-                    setError(null);
                     setFieldError(null);
                   }}
                   className="h-8 text-xs gap-1.5 px-4 rounded-lg"
@@ -371,7 +364,6 @@ export function MerchantOrderPickupView({
                   size="sm"
                   onClick={() => {
                     setMode('manual');
-                    setError(null);
                     setFieldError(null);
                   }}
                   className="h-8 text-xs gap-1.5 px-4 rounded-lg"
@@ -384,30 +376,6 @@ export function MerchantOrderPickupView({
           </CardHeader>
 
           <CardContent className="flex flex-col items-center gap-6 pt-2 pb-6">
-            {error && (
-              <div
-                className="w-full max-w-sm p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center justify-between gap-2.5"
-                role="alert"
-              >
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                  <span>{error}</span>
-                </div>
-                {initialCode && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleLookup(pickupCode || initialCode)}
-                    className="shrink-0 h-7 text-xs gap-1"
-                  >
-                    <RefreshCw className="size-3" />
-                    <span>Réessayer</span>
-                  </Button>
-                )}
-              </div>
-            )}
-
             {mode === 'qr' ? (
               <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
                 <ClientCameraScanner

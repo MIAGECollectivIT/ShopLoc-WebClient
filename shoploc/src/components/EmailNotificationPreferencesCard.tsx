@@ -3,7 +3,8 @@ import { getNotificationPreferences, updateNotificationPreferences } from '@/lib
 import type { EmailNotificationPreferences } from '@/types/user';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { AlertCircle, Bell, CheckCircle2, Loader2 } from 'lucide-react';
+import { toast } from '@/lib/toast';
+import { Bell, Loader2 } from 'lucide-react';
 
 interface NotificationPreferenceDefinition {
   key: keyof EmailNotificationPreferences;
@@ -52,8 +53,6 @@ export function EmailNotificationPreferencesCard({
   });
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [savingKey, setSavingKey] = React.useState<keyof EmailNotificationPreferences | null>(null);
-  const [savedKey, setSavedKey] = React.useState<keyof EmailNotificationPreferences | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let active = true;
@@ -65,10 +64,11 @@ export function EmailNotificationPreferencesCard({
       })
       .catch((err: unknown) => {
         if (active) {
-          setError(
+          toast.error(
             err instanceof Error
               ? err.message
-              : 'Impossible de charger vos préférences de notifications.'
+              : 'Impossible de charger vos préférences de notifications.',
+            { id: 'email-prefs-load-error' }
           );
         }
       })
@@ -85,18 +85,16 @@ export function EmailNotificationPreferencesCard({
 
   const handleToggle = async (key: keyof EmailNotificationPreferences, checked: boolean) => {
     const previousValue = preferences[key];
-    setError(null);
-    setSavedKey(null);
     setSavingKey(key);
     setPreferences((prev) => ({ ...prev, [key]: checked }));
 
     try {
       const updated = await updateNotificationPreferences({ [key]: checked });
       setPreferences(updated);
-      setSavedKey(key);
+      toast.success('Préférence de notification enregistrée.', { id: 'email-prefs-saved' });
     } catch (err: unknown) {
       setPreferences((prev) => ({ ...prev, [key]: previousValue }));
-      setError(
+      toast.error(
         err instanceof Error ? err.message : 'Erreur lors de la mise à jour de la préférence.'
       );
     } finally {
@@ -106,17 +104,9 @@ export function EmailNotificationPreferencesCard({
 
   const content = (
     <div className={embedded ? 'space-y-2' : 'space-y-3'}>
-      {error && (
-        <div className="flex items-center gap-2 p-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
       <div className={embedded ? 'space-y-3' : 'divide-y divide-border/60'}>
         {EMAIL_NOTIFICATION_PREFERENCES.map((item) => {
           const isSaving = savingKey === item.key;
-          const isSaved = savedKey === item.key && !isSaving;
 
           return (
             <div
@@ -134,12 +124,6 @@ export function EmailNotificationPreferencesCard({
                     <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                       <Loader2 className="size-3 animate-spin" />
                       Enregistrement...
-                    </span>
-                  )}
-                  {isSaved && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="size-3" />
-                      Enregistré
                     </span>
                   )}
                 </div>

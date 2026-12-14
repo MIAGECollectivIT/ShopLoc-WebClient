@@ -12,6 +12,7 @@ import {
 import { ROUTES } from '@/config/routes';
 import { DPO_EMAIL, DPO_MAILTO } from '@/config/legal';
 import { formatPoints } from '@/lib/format';
+import { toast } from '@/lib/toast';
 import { UUID_REGEX } from '@/lib/validation/store';
 import type { UserResponse } from '@/types/user';
 import type { UserPointsBalanceResponse, UserVfpStatus } from '@/types/loyalty';
@@ -50,7 +51,6 @@ import {
   Store,
   ShoppingBag,
   ShieldCheck,
-  AlertCircle,
   LogIn,
   IdCard,
   Plus,
@@ -92,7 +92,6 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
   const [pointsBalance, setPointsBalance] = React.useState<UserPointsBalanceResponse | null>(null);
   const [pointsUnavailable, setPointsUnavailable] = React.useState(false);
   const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
   const [isManageVehiclesOpen, setIsManageVehiclesOpen] = React.useState(false);
   const [isBenefitsModalOpen, setIsBenefitsModalOpen] = React.useState(false);
   const [revocationForecast, setRevocationForecast] = React.useState<VfpRevocationForecast | null>(
@@ -109,7 +108,6 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
       }
 
       try {
-        setError(null);
         const data =
           isAdminConsultation && queryUserId
             ? await getAdminUserById(queryUserId)
@@ -139,10 +137,11 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
       } catch (err) {
         if (isAdminConsultation) {
           if (isMounted) {
-            setError(
+            toast.error(
               err instanceof Error
                 ? err.message
-                : 'Impossible de récupérer le profil de cet utilisateur.'
+                : 'Impossible de récupérer le profil de cet utilisateur.',
+              { id: 'client-profile-load-error' }
             );
           }
         } else {
@@ -163,10 +162,11 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
               updatedAt: new Date().toISOString(),
             });
           } else if (isMounted) {
-            setError(
+            toast.error(
               err instanceof Error
                 ? err.message
-                : 'Une erreur est survenue lors de la récupération de votre profil.'
+                : 'Une erreur est survenue lors de la récupération de votre profil.',
+              { id: 'client-profile-load-error' }
             );
           }
         }
@@ -351,13 +351,6 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
         </div>
       )}
 
-      {error && (
-        <div className="flex items-center gap-2.5 p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-sm">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
       {/* Profile header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border bg-gradient-to-r from-emerald-500/10 via-background to-background shadow-xs">
         <div className="flex items-center gap-4">
@@ -404,6 +397,7 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
               size="sm"
               onClick={() => {
                 logout();
+                toast.flash({ variant: 'info', title: 'Vous avez été déconnecté.' });
                 window.location.href = ROUTES.login.path;
               }}
               className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5"

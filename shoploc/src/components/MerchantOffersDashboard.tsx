@@ -14,7 +14,6 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  AlertCircle,
   Crown,
   Gift,
   Percent,
@@ -26,6 +25,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { toast } from '@/lib/toast';
 
 interface MerchantOffersDashboardProps {
   storeUid: string;
@@ -51,7 +51,6 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
   const [offers, setOffers] = React.useState<StoreOffer[]>([]);
   const [products, setProducts] = React.useState<Product[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
   const [showForm, setShowForm] = React.useState(false);
@@ -60,7 +59,6 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
       const [offersData, productsData] = await Promise.all([
         getStoreOffers(storeUid, true),
@@ -69,7 +67,10 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
       setOffers(offersData);
       setProducts(productsData);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur lors du chargement des offres');
+      toast.error(err instanceof Error ? err.message : 'Erreur lors du chargement des offres', {
+        id: `merchant-offers-load-error-${storeUid}`,
+        action: { label: 'Réessayer', onClick: () => void loadData() },
+      });
     } finally {
       setLoading(false);
     }
@@ -83,7 +84,6 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
     setEditingUid(null);
     setForm(EMPTY_FORM);
     setShowForm(true);
-    setError(null);
   };
 
   const openEditForm = (offer: StoreOffer) => {
@@ -103,13 +103,11 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
       endsAt: offer.endsAt ?? null,
     });
     setShowForm(true);
-    setError(null);
   };
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSubmitting(true);
-    setError(null);
     try {
       const payload: StoreOfferRequest = {
         ...form,
@@ -131,6 +129,7 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
             ? Number(form.minItemsCount)
             : null,
       };
+      const wasEditing = Boolean(editingUid);
       if (editingUid) {
         await updateStoreOffer(storeUid, editingUid, payload);
       } else {
@@ -138,9 +137,16 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
       }
       setShowForm(false);
       setEditingUid(null);
+      toast.success(
+        wasEditing
+          ? `Offre "${payload.title}" mise à jour avec succès.`
+          : `Offre "${payload.title}" créée avec succès.`
+      );
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'offre");
+      toast.error(
+        err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'offre"
+      );
     } finally {
       setSubmitting(false);
     }
@@ -162,18 +168,22 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
         startsAt: offer.startsAt ?? null,
         endsAt: offer.endsAt ?? null,
       });
+      toast.success(
+        offer.active ? `Offre "${offer.title}" désactivée.` : `Offre "${offer.title}" activée.`
+      );
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible de modifier l'état de l'offre");
+      toast.error(err instanceof Error ? err.message : "Impossible de modifier l'état de l'offre");
     }
   };
 
   const handleDelete = async (offerUid: string) => {
     try {
       await deleteStoreOffer(storeUid, offerUid);
+      toast.success('Offre supprimée avec succès.');
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible de supprimer l'offre");
+      toast.error(err instanceof Error ? err.message : "Impossible de supprimer l'offre");
     }
   };
 
@@ -212,13 +222,6 @@ export function MerchantOffersDashboard({ storeUid, storeName }: MerchantOffersD
           </CardContent>
         </Card>
       </div>
-
-      {error && (
-        <div className="p-3 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-xs flex items-center gap-2">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
 
       {/* Header + Create Button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

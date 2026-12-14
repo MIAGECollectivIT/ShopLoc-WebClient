@@ -3,6 +3,7 @@ import { ROUTES } from '@/config/routes';
 import { useMerchantStores } from '@/hooks/useMerchantStores';
 import { identifyCustomerByCardNumber } from '@/lib/api';
 import { clientCodeSchema } from '@/lib/validation/clientCode';
+import { toast } from '@/lib/toast';
 import { ManualClientCodeForm } from '@/components/ManualClientCodeForm';
 const ClientCameraScanner = React.lazy(() =>
   import('@/components/ClientCameraScanner').then((m) => ({
@@ -20,7 +21,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertCircle, Keyboard, QrCode } from 'lucide-react';
+import { Keyboard, QrCode } from 'lucide-react';
 
 export interface LoyaltyScanDialogProps {
   open: boolean;
@@ -44,14 +45,18 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
 
   const [mode, setMode] = React.useState<'camera' | 'manual'>('camera');
   const [isIdentifying, setIsIdentifying] = React.useState(false);
-  const [scanError, setScanError] = React.useState<string | null>(null);
   const isBusyRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (open && storesError) {
+      toast.error(storesError, { id: 'loyalty-scan-stores-error' });
+    }
+  }, [open, storesError]);
 
   React.useEffect(() => {
     if (!open) return;
     setMode('camera');
     setIsIdentifying(false);
-    setScanError(null);
     isBusyRef.current = false;
   }, [open]);
 
@@ -61,13 +66,12 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
 
       const parsed = clientCodeSchema.safeParse(rawCode);
       if (!parsed.success) {
-        setScanError(parsed.error.issues[0]?.message ?? 'Code client invalide.');
+        toast.error(parsed.error.issues[0]?.message ?? 'Code client invalide.');
         return;
       }
 
       isBusyRef.current = true;
       setIsIdentifying(true);
-      setScanError(null);
 
       try {
         await identifyCustomerByCardNumber(parsed.data);
@@ -75,7 +79,7 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
         window.location.assign(ROUTES.storeScan(selectedStore.uid, parsed.data));
       } catch (err: unknown) {
         isBusyRef.current = false;
-        setScanError(
+        toast.error(
           err instanceof Error
             ? err.message
             : "Erreur inattendue lors de l'identification du client."
@@ -86,8 +90,6 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
     },
     [selectedStore, onOpenChange]
   );
-
-  const displayError = scanError ?? storesError;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -110,16 +112,6 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
           </div>
         )}
 
-        {displayError && (
-          <div
-            className="p-2.5 rounded-lg bg-destructive/10 text-destructive text-xs flex items-center gap-2"
-            role="alert"
-          >
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{displayError}</span>
-          </div>
-        )}
-
         {!isLoadingStores && !storesError && myStores.length === 0 && (
           <div className="p-3 rounded-lg bg-muted/40 text-muted-foreground text-xs">
             Aucun commerce associé à votre compte.
@@ -134,7 +126,6 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
               value={selectedStoreUid}
               onChange={(e) => {
                 setSelectedStoreUid(e.target.value);
-                setScanError(null);
               }}
               disabled={isIdentifying}
               className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -157,7 +148,6 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
                 size="sm"
                 onClick={() => {
                   setMode('camera');
-                  setScanError(null);
                 }}
                 disabled={isIdentifying}
                 className="flex-1 gap-1.5 cursor-pointer"
@@ -171,7 +161,6 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
                 size="sm"
                 onClick={() => {
                   setMode('manual');
-                  setScanError(null);
                 }}
                 disabled={isIdentifying}
                 className="flex-1 gap-1.5 cursor-pointer"

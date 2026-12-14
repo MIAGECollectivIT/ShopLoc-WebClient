@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { VfpBadge } from './VfpBadge';
+import { toast } from '@/lib/toast';
 import {
   Award,
   Sparkles,
@@ -135,9 +136,10 @@ export function UserActivityGaugeCard({
         }
       } catch (err) {
         if (isMounted) {
-          setError(
-            err instanceof Error ? err.message : "Impossible de récupérer l'évaluation d'activité."
-          );
+          const msg =
+            err instanceof Error ? err.message : "Impossible de récupérer l'évaluation d'activité.";
+          setError(msg);
+          toast.error(msg, { id: 'user-activity-load-error' });
         }
       } finally {
         if (isMounted) {

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Area, AreaChart, CartesianGrid, Legend, XAxis, YAxis } from 'recharts';
 import { getStoreProfitability } from '@/lib/api/observability';
+import { toast } from '@/lib/toast';
 import type {
   ProfitabilityDailyPoint,
   ProfitabilityPeriod,
@@ -332,11 +333,15 @@ export function MerchantProfitabilityDashboard({
       const response = await getStoreProfitability(storeUid, period);
       setData(response);
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Impossible de charger le tableau de bord de rentabilité.'
-      );
+          : 'Impossible de charger le tableau de bord de rentabilité.';
+      setError(msg);
+      toast.error(msg, {
+        id: `merchant-profitability-error-${storeUid}`,
+        action: { label: 'Réessayer', onClick: () => void fetchProfitability() },
+      });
     } finally {
       setLoading(false);
     }

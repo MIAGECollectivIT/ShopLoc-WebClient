@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/empty';
 import { getAdminUsers, getAdminUserById } from '@/lib/api';
 import { storeOwnerSelectionSchema } from '@/lib/validation/adminUser';
+import { toast } from '@/lib/toast';
 import type { UserResponse } from '@/types/user';
 import {
   UserCheck,
@@ -131,11 +132,15 @@ export function StoreOwnerSelector({
       setTotalPages(Math.max(1, response.totalPages));
       setTotalElements(response.totalElements);
     } catch (err: unknown) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Impossible de charger la liste des utilisateurs éligibles.'
-      );
+          : 'Impossible de charger la liste des utilisateurs éligibles.';
+      setError(msg);
+      toast.error(msg, {
+        id: 'store-owner-selection-load-error',
+        action: { label: 'Réessayer', onClick: () => void loadEligibleUsers() },
+      });
       setUsers([]);
     } finally {
       setIsLoading(false);
