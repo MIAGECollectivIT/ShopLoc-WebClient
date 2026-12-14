@@ -15,6 +15,7 @@ import { ProductImage } from '@/components/ProductImage';
 import { GiftImage } from '@/components/GiftImage';
 import { useCart } from '@/hooks/useCart';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 import {
   ShoppingBag,
   Store as StoreIcon,
@@ -308,6 +309,7 @@ export function CartDrawer() {
                 onClick={() => {
                   if (confirm('Voulez-vous vraiment vider votre panier ?')) {
                     clear();
+                    toast.info('Votre panier a été vidé.');
                   }
                 }}
               >

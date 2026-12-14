@@ -2,6 +2,8 @@ import * as React from 'react';
 import type { MerchantStoreOrderResponse, StorePickupStatus } from '@/types/order';
 import type { Store } from '@/types/store';
 import { getMerchantStoreOrders } from '@/lib/api';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { MerchantOrderCard, MerchantOrderCardSkeleton } from '@/components/MerchantOrderCard';
 import { ValidateOrderPickupDialog } from '@/components/ValidateOrderPickupDialog';
 import { ConfirmOrderPickupDialog } from '@/components/ConfirmOrderPickupDialog';
@@ -28,7 +30,6 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import {
-  AlertCircle,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -39,6 +40,7 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 function normalizeSearchText(value: string): string {
   return value
@@ -73,7 +75,6 @@ export function MerchantOrdersDashboard({
     React.useState<MerchantStoreOrderResponse | null>(null);
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = React.useState(false);
   const [isLookupDialogOpen, setIsLookupDialogOpen] = React.useState(false);
-  const [toastBanner, setToastBanner] = React.useState<string | null>(null);
 
   const isRevoked = store.status === 'REVOKED';
 
@@ -86,11 +87,15 @@ export function MerchantOrdersDashboard({
       const pendingCount = data.filter((o) => o.pickupStatus === 'PENDING_PREPARATION').length;
       onPendingCountChange?.(pendingCount);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger les commandes Click & Collect de votre commerce.'
+      const msg = getErrorMessage(
+        err,
+        'Impossible de charger les commandes Click & Collect de votre commerce.'
       );
+      setError(msg);
+      toast.error(msg, {
+        id: `merchant-orders-load-error-${store.uid}`,
+        action: { label: 'Réessayer', onClick: () => void fetchStoreOrders() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -99,13 +104,6 @@ export function MerchantOrdersDashboard({
   React.useEffect(() => {
     void fetchStoreOrders();
   }, [fetchStoreOrders]);
-
-  const showSuccessToast = React.useCallback((message: string) => {
-    setToastBanner(message);
-    window.setTimeout(() => {
-      setToastBanner((current) => (current === message ? null : current));
-    }, 5000);
-  }, []);
 
   const counts = React.useMemo(() => {
     let pending = 0;
@@ -202,11 +200,11 @@ export function MerchantOrdersDashboard({
         onPendingCountChange?.(pendingCount);
         return next;
       });
-      showSuccessToast(
+      toast.success(
         `Commande ${updated.orderReference} validée ! Le client a été notifié par e-mail et dans l'application.`
       );
     },
-    [onPendingCountChange, showSuccessToast]
+    [onPendingCountChange]
   );
 
   const handleConfirmPickup = React.useCallback((order: MerchantStoreOrderResponse) => {
@@ -214,15 +212,12 @@ export function MerchantOrdersDashboard({
     setIsConfirmDialogOpen(true);
   }, []);
 
-  const handleOrderPickedUp = React.useCallback(
-    (updated: MerchantStoreOrderResponse) => {
-      setOrders((prev) =>
-        prev.map((item) => (item.orderReference === updated.orderReference ? updated : item))
-      );
-      showSuccessToast(`Retrait en boutique confirmé pour la commande ${updated.orderReference}.`);
-    },
-    [showSuccessToast]
-  );
+  const handleOrderPickedUp = React.useCallback((updated: MerchantStoreOrderResponse) => {
+    setOrders((prev) =>
+      prev.map((item) => (item.orderReference === updated.orderReference ? updated : item))
+    );
+    toast.success(`Retrait en boutique confirmé pour la commande ${updated.orderReference}.`);
+  }, []);
 
   const handleResetFilters = React.useCallback(() => {
     setSearchQuery('');
@@ -379,48 +374,12 @@ export function MerchantOrdersDashboard({
         </CardContent>
       </Card>
 
-      {toastBanner && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-900 dark:text-emerald-200 text-xs flex items-center justify-between gap-2 animate-in fade-in duration-200"
-        >
-          <div className="flex items-center gap-2 font-medium">
-            <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>{toastBanner}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setToastBanner(null)}
-            aria-label="Fermer la notification"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <X className="size-3.5" />
-          </button>
-        </div>
-      )}
-
       {!isLoading && error && (
-        <div
-          role="alert"
-          className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive flex items-start gap-3"
-        >
-          <AlertCircle className="size-5 mt-0.5 shrink-0" />
-          <div className="flex-1 text-sm">
-            <p className="font-semibold">Erreur de chargement des commandes</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{error}</p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={fetchStoreOrders}
-              className="mt-3 text-xs gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className="size-3.5" />
-              <span>Réessayer</span>
-            </Button>
-          </div>
-        </div>
+        <LoadErrorState
+          compact
+          title="Impossible de charger les commandes Click & Collect"
+          onRetry={fetchStoreOrders}
+        />
       )}
 
       {isLoading && (

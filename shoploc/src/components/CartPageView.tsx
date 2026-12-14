@@ -15,6 +15,7 @@ import { useCart } from '@/hooks/useCart';
 import { useAuth } from '@/lib/auth';
 import { getStoreById, getStoreProducts, createOrder, previewOrderOffers } from '@/lib/api';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 import type { Store } from '@/types/store';
 import type { OfferEvaluationResult } from '@/types/offer';
 import {
@@ -71,14 +72,18 @@ export function CartPageView() {
 
   const [storeDetails, setStoreDetails] = React.useState<StoreInfoMap>({});
   const [isValidating, setIsValidating] = React.useState(false);
+  const [isRedirecting, setIsRedirecting] = React.useState(false);
   const [stockIssues, setStockIssues] = React.useState<StockIssue[]>([]);
-  const [validatedSuccess, setValidatedSuccess] = React.useState(false);
   const [authRequiredPrompt, setAuthRequiredPrompt] = React.useState(false);
-  const [orderCreationError, setOrderCreationError] = React.useState<string | null>(null);
   const [offerPreview, setOfferPreview] = React.useState<OfferEvaluationResult | null>(null);
+
+  const redirectTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   React.useEffect(() => {
     setMounted(true);
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
   }, []);
 
   React.useEffect(() => {
@@ -109,7 +114,12 @@ export function CartPageView() {
         if (!cancelled) setOfferPreview(res);
       })
       .catch(() => {
-        if (!cancelled) setOfferPreview(null);
+        if (!cancelled) {
+          setOfferPreview(null);
+          toast.warning('Impossible de calculer les remises promotionnelles pour le moment.', {
+            id: 'cart-offers-preview-error',
+          });
+        }
       });
     return () => {
       cancelled = true;
@@ -159,7 +169,6 @@ export function CartPageView() {
     }
 
     setAuthRequiredPrompt(false);
-    setOrderCreationError(null);
     setIsValidating(true);
     setStockIssues([]);
 
@@ -169,7 +178,7 @@ export function CartPageView() {
       return hasGift && !hasPaidProduct;
     });
     if (storeWithGiftOnly) {
-      setOrderCreationError(
+      toast.error(
         `Impossible de prendre un cadeau chez ${storeWithGiftOnly.storeName} sans acheter d'article chez lui.`
       );
       setIsValidating(false);
@@ -213,13 +222,18 @@ export function CartPageView() {
             }
           }
         } catch {
-          // If store products cannot be reached, allow proceeding if local stock holds
+          toast.warning(
+            `Impossible de vérifier le stock en temps réel pour ${group.storeName}. La validation finale aura lieu à la création de la commande.`,
+            { id: `cart-stock-check-error-${group.storeUid}` }
+          );
         }
       }
 
       if (issues.length > 0) {
         setStockIssues(issues);
-        setValidatedSuccess(false);
+        toast.warning('Disponibilité modifiée pour certains articles', {
+          description: `${issues.length} article${issues.length > 1 ? 's ont vu leur stock ajusté' : ' a vu son stock ajusté'}. Vérifiez votre panier.`,
+        });
         return;
       }
 
@@ -245,18 +259,24 @@ export function CartPageView() {
         token
       );
 
-      setValidatedSuccess(true);
+      setIsRedirecting(true);
+      toast.success('Commande créée avec succès !', {
+        description: 'Redirection vers le règlement...',
+      });
+      toast.flash({
+        variant: 'success',
+        title: 'Disponibilité des stocks confirmée !',
+        description: 'Votre montant est verrouillé pendant 30 minutes.',
+      });
 
       // Forward to checkout summary & payment screen using route path /checkout/:id (like /stores/:id)
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         window.location.href = ROUTES.checkout.detail(createdOrder.uid);
-      }, 1000);
+      }, 600);
     } catch (err: unknown) {
-      setValidatedSuccess(false);
-      setOrderCreationError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de créer la commande. Veuillez vérifier votre connexion et réessayer.'
+      toast.fromError(
+        err,
+        'Impossible de créer la commande. Veuillez vérifier votre connexion et réessayer.'
       );
     } finally {
       setIsValidating(false);
@@ -351,6 +371,7 @@ export function CartPageView() {
             onClick={() => {
               if (confirm('Êtes-vous sûr de vouloir vider l’ensemble de votre panier ?')) {
                 clear();
+                toast.info('Votre panier a été vidé.');
               }
             }}
             className="text-xs gap-1.5 text-muted-foreground hover:text-destructive hover:border-destructive/40"
@@ -382,22 +403,6 @@ export function CartPageView() {
               </li>
             ))}
           </ul>
-        </div>
-      )}
-
-      {/* Validated success banner */}
-      {validatedSuccess && (
-        <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs flex items-center justify-between gap-3 animate-in fade-in duration-200">
-          <div className="flex items-center gap-2.5 font-medium">
-            <CheckCircle2 className="size-5 text-emerald-500 shrink-0" />
-            <div>
-              <p className="font-semibold text-sm">Disponibilité des stocks confirmée !</p>
-              <p className="text-[11px] text-muted-foreground dark:text-emerald-400/80">
-                Vos articles sont prêts à être réservés pour le Click & Collect.
-              </p>
-            </div>
-          </div>
-          <Badge className="bg-emerald-600 text-white font-semibold">Stocks vérifiés</Badge>
         </div>
       )}
 
@@ -470,6 +475,7 @@ export function CartPageView() {
                       onClick={() => {
                         if (confirm(`Retirer tous les articles de ${group.storeName} ?`)) {
                           clearStore(group.storeUid);
+                          toast.info(`Articles de ${group.storeName} retirés du panier.`);
                         }
                       }}
                       title="Vider les articles de cette boutique"
@@ -773,25 +779,6 @@ export function CartPageView() {
                   </Button>
                 </div>
               )}
-
-              {/* Order creation error */}
-              {orderCreationError && (
-                <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-lg text-destructive text-xs space-y-1">
-                  <div className="flex items-center gap-1.5 font-semibold">
-                    <AlertTriangle className="size-3.5" />
-                    <span>Erreur de validation</span>
-                  </div>
-                  <p>{orderCreationError}</p>
-                </div>
-              )}
-
-              {/* Order creation success */}
-              {validatedSuccess && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
-                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600 animate-pulse" />
-                  <span>Commande créée avec succès ! Redirection vers le règlement...</span>
-                </div>
-              )}
             </CardContent>
 
             <CardFooter className="p-5 pt-4 flex flex-col gap-3.5">
@@ -811,14 +798,14 @@ export function CartPageView() {
                   type="button"
                   className="w-full gap-2 text-sm h-10 shadow-xs"
                   onClick={handleValidateCart}
-                  disabled={isValidating || validatedSuccess}
+                  disabled={isValidating || isRedirecting}
                 >
                   {isValidating ? (
                     <>
                       <RefreshCw className="size-4 animate-spin" />
                       <span>Validation & réservation...</span>
                     </>
-                  ) : validatedSuccess ? (
+                  ) : isRedirecting ? (
                     <>
                       <CheckCircle2 className="size-4 text-emerald-500" />
                       <span>Commande validée</span>

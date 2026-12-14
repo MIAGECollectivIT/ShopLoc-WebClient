@@ -4,6 +4,7 @@ import { ROUTES } from '@/config/routes';
 import { useMerchantStores } from '@/hooks/useMerchantStores';
 import { confirmPickupCodeSchema } from '@/lib/validation/orderPickup';
 import { lookupMerchantOrderByPickupCode } from '@/lib/api';
+import { toast } from '@/lib/toast';
 const ClientCameraScanner = React.lazy(() =>
   import('@/components/ClientCameraScanner').then((m) => ({
     default: m.ClientCameraScanner,
@@ -21,7 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertCircle, Keyboard, Loader2, QrCode, Search } from 'lucide-react';
+import { Keyboard, Loader2, QrCode, Search } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface LookupOrderPickupDialogProps {
   open: boolean;
@@ -51,19 +53,22 @@ export function LookupOrderPickupDialog({
   const [mode, setMode] = React.useState<'manual' | 'qr'>('qr');
   const [pickupCode, setPickupCode] = React.useState('');
   const [fieldError, setFieldError] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
   const [isLookingUp, setIsLookingUp] = React.useState(false);
   const isBusyRef = React.useRef(false);
 
   const activeStoreUid = store?.uid ?? selectedStoreUid;
-  const displayError = error ?? storesError;
+
+  React.useEffect(() => {
+    if (open && storesError) {
+      toast.error(storesError, { id: 'lookup-pickup-stores-error' });
+    }
+  }, [open, storesError]);
 
   React.useEffect(() => {
     if (!open) return;
     setMode('qr');
     setPickupCode('');
     setFieldError(null);
-    setError(null);
     setIsLookingUp(false);
     isBusyRef.current = false;
   }, [open]);
@@ -72,11 +77,15 @@ export function LookupOrderPickupDialog({
     async (rawCode: string) => {
       if (!activeStoreUid || isBusyRef.current) return;
       setFieldError(null);
-      setError(null);
 
       const parsed = confirmPickupCodeSchema.safeParse({ pickupCode: rawCode });
       if (!parsed.success) {
-        setFieldError(parsed.error.issues[0]?.message ?? 'Code de retrait invalide');
+        const msg = parsed.error.issues[0]?.message ?? 'Code de retrait invalide.';
+        if (mode === 'manual') {
+          setFieldError(msg);
+        } else {
+          toast.error(msg);
+        }
         return;
       }
 
@@ -88,14 +97,12 @@ export function LookupOrderPickupDialog({
         window.location.assign(ROUTES.storePickup(activeStoreUid, parsed.data.pickupCode));
       } catch (err: unknown) {
         isBusyRef.current = false;
-        setError(
-          err instanceof Error ? err.message : 'Aucune commande prête trouvée pour ce code.'
-        );
+        toast.error(getErrorMessage(err, 'Aucune commande prête trouvée pour ce code.'));
       } finally {
         setIsLookingUp(false);
       }
     },
-    [activeStoreUid, onOpenChange]
+    [activeStoreUid, onOpenChange, mode]
   );
 
   return (
@@ -129,7 +136,6 @@ export function LookupOrderPickupDialog({
                 setSelectedStoreUid(e.target.value);
                 setPickupCode('');
                 setFieldError(null);
-                setError(null);
               }}
               disabled={isLookingUp}
               className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -143,19 +149,9 @@ export function LookupOrderPickupDialog({
           </div>
         )}
 
-        {!store && !isLoadingStores && myStores.length === 0 && !displayError && (
+        {!store && !isLoadingStores && myStores.length === 0 && !storesError && (
           <div className="p-3 rounded-lg bg-muted/40 text-muted-foreground text-xs">
             Aucun commerce associé à votre compte.
-          </div>
-        )}
-
-        {displayError && (
-          <div
-            className="p-2.5 rounded-lg bg-destructive/10 text-destructive text-xs flex items-center gap-2"
-            role="alert"
-          >
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{displayError}</span>
           </div>
         )}
 
@@ -168,7 +164,6 @@ export function LookupOrderPickupDialog({
                 size="sm"
                 onClick={() => {
                   setMode('qr');
-                  setError(null);
                   setFieldError(null);
                 }}
                 disabled={isLookingUp}
@@ -183,7 +178,6 @@ export function LookupOrderPickupDialog({
                 size="sm"
                 onClick={() => {
                   setMode('manual');
-                  setError(null);
                   setFieldError(null);
                 }}
                 disabled={isLookingUp}

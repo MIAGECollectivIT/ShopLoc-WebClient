@@ -2,6 +2,7 @@ import * as React from 'react';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from '@/components/AppSidebar';
 import { Header } from '@/components/Header';
+import { Toaster } from '@/components/ui/toast';
 
 interface AppShellProps {
   currentPath?: string;
@@ -16,6 +17,7 @@ export function AppShell({ currentPath = '/', children }: AppShellProps) {
         <Header currentPath={currentPath} />
         {children}
       </SidebarInset>
+      <Toaster />
     </SidebarProvider>
   );
 }

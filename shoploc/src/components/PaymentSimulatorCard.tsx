@@ -13,17 +13,18 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { paymentFormSchema } from '@/lib/validation/payment';
 import { authorizePayment } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import type { PaymentAuthorizationResponse } from '@/types/payment';
 import {
   CreditCard,
   CheckCircle2,
-  AlertTriangle,
   Loader2,
   ShieldCheck,
   Receipt,
   RotateCcw,
   Calendar,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface PaymentPreset {
   label: string;
@@ -82,19 +83,16 @@ export function PaymentSimulatorCard({
 
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [serverError, setServerError] = React.useState<string | null>(null);
   const [receipt, setReceipt] = React.useState<PaymentAuthorizationResponse | null>(null);
 
   const applyPreset = (preset: PaymentPreset) => {
     setAmount(preset.amount);
     setReference(generateReference(preset.referencePrefix));
     setFieldErrors({});
-    setServerError(null);
   };
 
   const resetSimulation = () => {
     setReceipt(null);
-    setServerError(null);
     setFieldErrors({});
     setReference(generateReference('CMD-CC'));
   };
@@ -151,7 +149,6 @@ export function PaymentSimulatorCard({
 
   const handleAuthorizePayment = async (event: React.SyntheticEvent) => {
     event.preventDefault();
-    setServerError(null);
 
     const parsed = paymentFormSchema.safeParse({
       amount,
@@ -188,9 +185,7 @@ export function PaymentSimulatorCard({
       setReceipt(response);
       onPaymentSuccess?.(response);
     } catch (err: unknown) {
-      setServerError(
-        err instanceof Error ? err.message : 'Erreur lors de la communication avec la banque'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la communication avec la banque'));
     } finally {
       setIsSubmitting(false);
     }
@@ -233,13 +228,6 @@ export function PaymentSimulatorCard({
                   {preset.label} ({preset.amount} €)
                 </Button>
               ))}
-            </div>
-          )}
-
-          {serverError && (
-            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive flex items-center gap-2 text-sm">
-              <AlertTriangle className="size-4 shrink-0" />
-              <span>{serverError}</span>
             </div>
           )}
 

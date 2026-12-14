@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { ROUTES } from '@/config/routes';
 import { useAuth } from '@/lib/auth';
 import { getUserVfpStatus, logoutUser } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { VfpBadge } from './VfpBadge';
 import { UserPlus, LogIn, LogOut, User as UserIcon } from 'lucide-react';
 
@@ -123,6 +124,7 @@ export function Header({ currentPath }: HeaderProps) {
                 className="gap-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                 onClick={async () => {
                   await logoutUser();
+                  toast.flash({ variant: 'info', title: 'Vous avez été déconnecté.' });
                   window.location.href = '/login';
                 }}
                 title="Se déconnecter"

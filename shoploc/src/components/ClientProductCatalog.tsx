@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { ProductImage } from '@/components/ProductImage';
 import { CatalogItemCard, CatalogStockBadge } from '@/components/CatalogItemCard';
 import {
@@ -14,19 +15,12 @@ import { getGlobalProductsPage, getStoreOffers } from '@/lib/api';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { type GlobalCatalogProduct, getStockStatus } from '@/types/product';
 import type { StoreOffer } from '@/types/offer';
-import {
-  ShoppingBag,
-  Search,
-  Package,
-  AlertCircle,
-  Plus,
-  Minus,
-  Check,
-  RefreshCw,
-} from 'lucide-react';
+import { ShoppingBag, Search, Package, Plus, Minus, Check } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
 import type { CartItem } from '@/types/cart';
 import { CART_STORAGE_KEY } from '@/lib/cart';
+import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 
 export type { CartItem };
 export { CART_STORAGE_KEY };
@@ -54,9 +48,13 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
 
   // Visual feedback for freshly added product
   const [justAddedUid, setJustAddedUid] = React.useState<string | null>(null);
+  const justAddedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Toast notification
-  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    return () => {
+      if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+    };
+  }, []);
 
   // Debounce search input by 300ms
   React.useEffect(() => {
@@ -170,13 +168,15 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
 
     if (res.success) {
       setJustAddedUid(product.uid);
-      setTimeout(() => setJustAddedUid(null), 1200);
+      if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+      justAddedTimerRef.current = setTimeout(() => setJustAddedUid(null), 1200);
       setQuantities((prev) => ({ ...prev, [product.uid]: 1 }));
-      setToastMessage(`${res.quantityAdded ?? qty} × "${product.name}" ajouté au panier !`);
+      toast.success(`${res.quantityAdded ?? qty} × "${product.name}" ajouté au panier !`, {
+        action: { label: 'Voir le panier', href: ROUTES.cart.path },
+      });
     } else {
-      setToastMessage(res.message || 'Article ajouté au panier !');
+      toast.warning(res.message || 'Impossible d’ajouter cet article au panier.');
     }
-    setTimeout(() => setToastMessage(null), 3500);
   };
 
   const hasActiveFilters = searchQuery.trim() !== '' || inStockOnly || sortBy !== 'default';
@@ -184,20 +184,6 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
 
   return (
     <div className="space-y-6">
-      {/* Toast alert */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-foreground text-background px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-medium animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <Check className="size-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-          <a
-            href="/cart"
-            className="underline ml-2 text-primary-foreground hover:opacity-80 font-semibold"
-          >
-            Voir le panier
-          </a>
-        </div>
-      )}
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
@@ -289,14 +275,7 @@ export function ClientProductCatalog({ storeUid, storeName }: ClientProductCatal
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-            <AlertCircle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button type="button" variant="outline" size="sm" onClick={retry} className="gap-1.5">
-              <RefreshCw className="size-3.5" />
-              <span>Réessayer</span>
-            </Button>
-          </div>
+          <LoadErrorState title="Impossible de charger les produits" onRetry={retry} />
         ) : products.length === 0 && !hasActiveFilters ? (
           <div className="p-12 text-center bg-card border border-border rounded-xl space-y-3">
             <Package className="size-10 text-muted-foreground mx-auto stroke-1" />

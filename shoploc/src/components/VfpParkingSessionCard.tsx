@@ -19,7 +19,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  AlertCircle,
   Bus,
   Car,
   Check,
@@ -30,9 +29,10 @@ import {
   ParkingSquare,
   Plus,
   QrCode,
-  RefreshCw,
   Ticket,
 } from 'lucide-react';
+import { toast } from '@/lib/toast';
+import { getErrorMessage } from '@/lib/errors';
 
 interface VfpParkingSessionCardProps {
   userId: string;
@@ -192,8 +192,14 @@ export function VfpParkingSessionCard({
   );
   const [nowMs, setNowMs] = React.useState<number>(() => Date.now());
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [copiedReference, setCopiedReference] = React.useState(false);
+  const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   const [isParkingDialogOpen, setIsParkingDialogOpen] = React.useState(false);
   const [isTransitDialogOpen, setIsTransitDialogOpen] = React.useState(false);
   const [feedbackDialog, setFeedbackDialog] = React.useState<FeedbackDialogKind>(null);
@@ -272,11 +278,9 @@ export function VfpParkingSessionCard({
       return;
     }
     if (benefitId === 'transit') {
-      setErrorMessage(null);
       setIsTransitDialogOpen(true);
       return;
     }
-    setErrorMessage(null);
     setIsParkingDialogOpen(true);
   }
 
@@ -285,7 +289,6 @@ export function VfpParkingSessionCard({
       return;
     }
     setIsSubmitting(true);
-    setErrorMessage(null);
 
     try {
       const result = await activateVfpParkingSession(selectedPlate);
@@ -294,11 +297,18 @@ export function VfpParkingSessionCard({
       setNowMs(Date.now());
       persistSession(userId, result);
       setIsParkingDialogOpen(false);
+      toast.success('Stationnement gratuit (20 min) activé !', {
+        description: `Véhicule ${selectedPlate} — Réf. ${result.ticketReference}`,
+      });
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Une erreur inattendue est survenue lors de l'activation du stationnement."
+      toast.error(
+        getErrorMessage(
+          err,
+          "Une erreur inattendue est survenue lors de l'activation du stationnement."
+        ),
+        {
+          action: { label: 'Réessayer', onClick: () => void handleActivateParking() },
+        }
       );
     } finally {
       setIsSubmitting(false);
@@ -310,7 +320,6 @@ export function VfpParkingSessionCard({
       return;
     }
     setIsSubmitting(true);
-    setErrorMessage(null);
 
     try {
       const result = await activateVfpTransitTicket();
@@ -319,11 +328,18 @@ export function VfpParkingSessionCard({
       setNowMs(Date.now());
       persistTransitTicket(userId, result);
       setIsTransitDialogOpen(false);
+      toast.success('Titre de transport gratuit (1h) activé !', {
+        description: `Code : ${result.ticketCode}`,
+      });
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Une erreur inattendue est survenue lors de l'activation du titre de transport."
+      toast.error(
+        getErrorMessage(
+          err,
+          "Une erreur inattendue est survenue lors de l'activation du titre de transport."
+        ),
+        {
+          action: { label: 'Réessayer', onClick: () => void handleActivateTransit() },
+        }
       );
     } finally {
       setIsSubmitting(false);
@@ -334,9 +350,11 @@ export function VfpParkingSessionCard({
     try {
       await navigator.clipboard.writeText(reference);
       setCopiedReference(true);
-      window.setTimeout(() => setCopiedReference(false), 2000);
+      toast.success('Référence copiée dans le presse-papiers.');
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedReference(false), 2000);
     } catch {
-      // Clipboard API unavailable
+      toast.error('Impossible de copier la référence.');
     }
   }
 
@@ -588,26 +606,6 @@ export function VfpParkingSessionCard({
                 })}
               </div>
 
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-                >
-                  <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                  <div className="flex-1 space-y-1.5">
-                    <p>{errorMessage}</p>
-                    <button
-                      type="button"
-                      onClick={handleActivateParking}
-                      className="inline-flex items-center gap-1 font-semibold underline"
-                    >
-                      <RefreshCw className="size-3" />
-                      <span>Réessayer</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
               <Button
                 type="button"
                 onClick={handleActivateParking}
@@ -668,26 +666,6 @@ export function VfpParkingSessionCard({
                   institutionnel du jour (le stationnement ne sera plus activable aujourd&apos;hui).
                 </p>
               </div>
-
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
-                >
-                  <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                  <div className="flex-1 space-y-1.5">
-                    <p>{errorMessage}</p>
-                    <button
-                      type="button"
-                      onClick={handleActivateTransit}
-                      className="inline-flex items-center gap-1 font-semibold underline"
-                    >
-                      <RefreshCw className="size-3" />
-                      <span>Réessayer</span>
-                    </button>
-                  </div>
-                </div>
-              )}
 
               <Button
                 type="button"

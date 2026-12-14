@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { StoreResponse } from '@/types/store';
 import { getMyStores } from '@/lib/api';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface UseMerchantStoresResult {
   stores: StoreResponse[];
@@ -39,7 +40,7 @@ export function useMerchantStores(enabled: boolean): UseMerchantStoresResult {
       })
       .catch((err: unknown) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Impossible de charger vos commerces.');
+        setError(getErrorMessage(err, 'Impossible de charger vos commerces.'));
       })
       .finally(() => {
         if (active) setIsLoading(false);

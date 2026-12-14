@@ -1,4 +1,6 @@
 import { getAuthToken, clearAuthSession } from '../auth';
+import { ROUTES } from '@/config/routes';
+import { toast } from '../toast';
 
 export const API_TIMEOUT_MS = 10000;
 const CLIENT_GET_CACHE_TTL_MS = 15000;
@@ -82,6 +84,11 @@ export async function fetchWithTimeout(
         if (!urlStr.includes('/login')) {
           clearAuthSession();
           clientGetCache.clear();
+          toast.warning('Votre session a expiré.', {
+            id: 'auth-session-expired',
+            description: 'Veuillez vous reconnecter pour continuer.',
+            action: { label: 'Se connecter', href: ROUTES.login.path },
+          });
         }
       } else if (cacheable && response.ok) {
         if (clientGetCache.size >= CLIENT_GET_CACHE_MAX_ENTRIES) {

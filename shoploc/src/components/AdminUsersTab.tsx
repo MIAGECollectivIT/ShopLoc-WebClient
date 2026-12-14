@@ -37,12 +37,9 @@ import {
   Unlock,
   Edit,
   X,
-  RefreshCw,
-  AlertCircle,
   Calendar,
   ChevronLeft,
   ChevronRight,
-  CheckCircle2,
   ExternalLink,
   Lock,
   Ban,
@@ -51,6 +48,9 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
+import { getErrorMessage } from '@/lib/errors';
 
 interface AdminUsersTabProps {
   initialUsers?: UserResponse[];
@@ -98,7 +98,6 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   const [totalElements, setTotalElements] = React.useState(initialUsers.length);
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [actionSuccessMessage, setActionSuccessMessage] = React.useState<string | null>(null);
 
   // Edit user modal state
   const [editingUser, setEditingUser] = React.useState<UserResponse | null>(null);
@@ -157,9 +156,12 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
       setTotalPages(pageResponse.totalPages);
       setTotalElements(pageResponse.totalElements);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Impossible de récupérer la liste des utilisateurs.'
-      );
+      const msg = getErrorMessage(err, 'Impossible de récupérer la liste des utilisateurs.');
+      setError(msg);
+      toast.error(msg, {
+        id: 'admin-users-load-error',
+        action: { label: 'Réessayer', onClick: () => void fetchUsers() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -168,14 +170,6 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
   React.useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
-
-  // Success message auto-dismiss
-  React.useEffect(() => {
-    if (actionSuccessMessage) {
-      const timer = setTimeout(() => setActionSuccessMessage(null), 4000);
-      return () => clearTimeout(timer);
-    }
-  }, [actionSuccessMessage]);
 
   const hasActiveFilters = Boolean(
     query || roleFilter !== 'ALL' || securityFilter !== 'ALL' || hideRevoked
@@ -200,15 +194,13 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     setIsSubmittingUnlock(true);
     try {
       await unlockAdminUser(unlockTargetUser.id);
-      setActionSuccessMessage(
+      toast.success(
         `Le compte de ${unlockTargetUser.firstName} ${unlockTargetUser.lastName} a été déverrouillé.`
       );
       setUnlockTargetUser(null);
       await fetchUsers();
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Erreur lors du déverrouillage du compte utilisateur.'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors du déverrouillage du compte utilisateur.'));
     } finally {
       setIsSubmittingUnlock(false);
     }
@@ -220,15 +212,13 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
     setIsSubmittingRestore(true);
     try {
       await restoreAdminUser(restoreTargetUser.id);
-      setActionSuccessMessage(
+      toast.success(
         `Le compte de ${restoreTargetUser.firstName} ${restoreTargetUser.lastName} a été réactivé.`
       );
       setRestoreTargetUser(null);
       await fetchUsers();
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Erreur lors de la réactivation du compte utilisateur.'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la réactivation du compte utilisateur.'));
     } finally {
       setIsSubmittingRestore(false);
     }
@@ -314,23 +304,6 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
 
   return (
     <div className="space-y-6">
-      {/* Toast Notification */}
-      {actionSuccessMessage && (
-        <div className="p-3.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-sm flex items-center justify-between animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0" />
-            <span>{actionSuccessMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActionSuccessMessage(null)}
-            className="text-emerald-700 dark:text-emerald-300 hover:opacity-75"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
-
       {/* Filter and Search Bar */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
         {/* Search Input */}
@@ -447,18 +420,13 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
         </div>
       </div>
 
-      {/* Error Banner with Retry */}
+      {/* Error State with Retry */}
       {error && (
-        <div className="p-4 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-sm flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => fetchUsers()} className="h-8 gap-1.5">
-            <RefreshCw className="size-3.5" />
-            Réessayer
-          </Button>
-        </div>
+        <LoadErrorState
+          compact
+          title="Impossible de charger la liste des utilisateurs"
+          onRetry={() => fetchUsers()}
+        />
       )}
 
       {/* Loading Skeleton */}
@@ -717,10 +685,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
             ? `Consultez et modifiez les informations de ${editingUser.firstName} ${editingUser.lastName}.`
             : undefined
         }
-        onSuccess={(updated) => {
-          setActionSuccessMessage(
-            `Le compte de ${updated.firstName} ${updated.lastName} a été mis à jour avec succès.`
-          );
+        onSuccess={() => {
           fetchUsers();
         }}
       />
@@ -778,7 +743,7 @@ export function AdminUsersTab({ initialUsers = [] }: AdminUsersTabProps) {
         onOpenChange={(open) => !open && setRevokeTargetUser(null)}
         user={revokeTargetUser}
         onSuccess={(_, summaryMessage) => {
-          setActionSuccessMessage(summaryMessage);
+          toast.success(summaryMessage);
           fetchUsers();
         }}
       />

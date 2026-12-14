@@ -3,7 +3,9 @@ import { getNotificationPreferences, updateNotificationPreferences } from '@/lib
 import type { EmailNotificationPreferences } from '@/types/user';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { AlertCircle, Bell, CheckCircle2, Loader2 } from 'lucide-react';
+import { LoadErrorState } from '@/components/ui/load-error-state';
+import { toast } from '@/lib/toast';
+import { Bell, Loader2 } from 'lucide-react';
 
 interface NotificationPreferenceDefinition {
   key: keyof EmailNotificationPreferences;
@@ -51,72 +53,69 @@ export function EmailNotificationPreferencesCard({
     inAppPromotionsEnabled: false,
   });
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
+  const [hasLoadError, setHasLoadError] = React.useState<boolean>(false);
   const [savingKey, setSavingKey] = React.useState<keyof EmailNotificationPreferences | null>(null);
-  const [savedKey, setSavedKey] = React.useState<keyof EmailNotificationPreferences | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const loadSeqRef = React.useRef(0);
+
+  const loadPreferences = React.useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    setIsLoading(true);
+    setHasLoadError(false);
+    try {
+      const data = await getNotificationPreferences();
+      if (loadSeqRef.current === seq) {
+        setPreferences(data);
+      }
+    } catch (err: unknown) {
+      if (loadSeqRef.current === seq) {
+        setHasLoadError(true);
+        toast.fromError(err, 'Impossible de charger vos préférences de notifications.', {
+          id: 'email-prefs-load-error',
+          action: { label: 'Réessayer', onClick: () => void loadPreferences() },
+        });
+      }
+    } finally {
+      if (loadSeqRef.current === seq) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
 
   React.useEffect(() => {
-    let active = true;
-    getNotificationPreferences()
-      .then((data) => {
-        if (active) {
-          setPreferences(data);
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Impossible de charger vos préférences de notifications.'
-          );
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoading(false);
-        }
-      });
-
+    void loadPreferences();
     return () => {
-      active = false;
+      loadSeqRef.current += 1;
     };
-  }, []);
+  }, [loadPreferences]);
 
   const handleToggle = async (key: keyof EmailNotificationPreferences, checked: boolean) => {
     const previousValue = preferences[key];
-    setError(null);
-    setSavedKey(null);
     setSavingKey(key);
     setPreferences((prev) => ({ ...prev, [key]: checked }));
 
     try {
       const updated = await updateNotificationPreferences({ [key]: checked });
       setPreferences(updated);
-      setSavedKey(key);
+      toast.success('Préférence de notification enregistrée.', { id: 'email-prefs-saved' });
     } catch (err: unknown) {
       setPreferences((prev) => ({ ...prev, [key]: previousValue }));
-      setError(
-        err instanceof Error ? err.message : 'Erreur lors de la mise à jour de la préférence.'
-      );
+      toast.fromError(err, 'Erreur lors de la mise à jour de la préférence.');
     } finally {
       setSavingKey(null);
     }
   };
 
-  const content = (
+  const content = hasLoadError ? (
+    <LoadErrorState
+      compact
+      title="Préférences de notifications indisponibles"
+      onRetry={() => void loadPreferences()}
+    />
+  ) : (
     <div className={embedded ? 'space-y-2' : 'space-y-3'}>
-      {error && (
-        <div className="flex items-center gap-2 p-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
       <div className={embedded ? 'space-y-3' : 'divide-y divide-border/60'}>
         {EMAIL_NOTIFICATION_PREFERENCES.map((item) => {
           const isSaving = savingKey === item.key;
-          const isSaved = savedKey === item.key && !isSaving;
 
           return (
             <div
@@ -134,12 +133,6 @@ export function EmailNotificationPreferencesCard({
                     <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                       <Loader2 className="size-3 animate-spin" />
                       Enregistrement...
-                    </span>
-                  )}
-                  {isSaved && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="size-3" />
-                      Enregistré
                     </span>
                   )}
                 </div>

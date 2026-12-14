@@ -17,11 +17,13 @@ import { PhysicalGiftRedemptionView } from '@/components/PhysicalGiftRedemptionV
 import { PhysicalGiftSuccessCard } from '@/components/PhysicalGiftSuccessCard';
 import { identifyCustomerByCardNumber } from '@/lib/api';
 import { clientCodeSchema } from '@/lib/validation/clientCode';
+import { toast } from '@/lib/toast';
 import type { CustomerIdentificationResponse } from '@/types/user';
 import type { PhysicalSaleResponse } from '@/types/sales';
 import type { PhysicalGiftRedemptionResponse } from '@/types/gift';
-import { QrCode, Keyboard, Camera, AlertCircle, Sparkles, Store } from 'lucide-react';
+import { QrCode, Keyboard, Camera, Sparkles, Store } from 'lucide-react';
 import { cn } from 'cn';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface MerchantLoyaltyScannerProps {
   storeUid: string;
@@ -56,7 +58,6 @@ export function MerchantLoyaltyScanner({
     React.useState<PhysicalGiftRedemptionResponse | null>(null);
 
   const [isLoading, setIsLoading] = React.useState(Boolean(initialCode));
-  const [apiError, setApiError] = React.useState<string | null>(null);
   const initialLookupTriggeredRef = React.useRef(false);
   const isIdentifyingRef = React.useRef(false);
 
@@ -65,25 +66,25 @@ export function MerchantLoyaltyScanner({
 
     const parsed = clientCodeSchema.safeParse(rawCode);
     if (!parsed.success) {
-      setApiError(parsed.error.issues[0]?.message ?? 'Code client invalide.');
+      toast.error(parsed.error.issues[0]?.message ?? 'Code client invalide.');
       setIsLoading(false);
       return;
     }
 
     isIdentifyingRef.current = true;
     setIsLoading(true);
-    setApiError(null);
 
     try {
       const customer = await identifyCustomerByCardNumber(parsed.data);
       setIdentifiedCustomer(customer);
       setCashierStep('customer');
+      toast.success(`Client ${customer.firstName} ${customer.lastNameMasked} identifié.`);
     } catch (err: unknown) {
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : "Erreur inattendue lors de l'identification du client.";
-      setApiError(errorMessage);
+      const errorMessage = getErrorMessage(
+        err,
+        "Erreur inattendue lors de l'identification du client."
+      );
+      toast.error('Échec de la reconnaissance', { description: errorMessage });
     } finally {
       isIdentifyingRef.current = false;
       setIsLoading(false);
@@ -130,7 +131,6 @@ export function MerchantLoyaltyScanner({
     setLastReceipt(null);
     setLastGiftReceipt(null);
     setCashierStep('scan');
-    setApiError(null);
     setIsLoading(false);
   };
 
@@ -203,7 +203,7 @@ export function MerchantLoyaltyScanner({
 
       {/* STEP 1: Scan controls and camera / manual input */}
       {cashierStep === 'scan' &&
-        (isLoading && initialCode && !apiError ? (
+        (isLoading && initialCode ? (
           <Card className="w-full border-border bg-card shadow-md">
             <CardHeader className="space-y-2">
               <Skeleton className="h-5 w-40" />
@@ -252,7 +252,6 @@ export function MerchantLoyaltyScanner({
                     size="sm"
                     onClick={() => {
                       setActiveTab('camera');
-                      setApiError(null);
                     }}
                     className="h-8 text-xs gap-1.5 px-4 rounded-lg"
                   >
@@ -266,7 +265,6 @@ export function MerchantLoyaltyScanner({
                     size="sm"
                     onClick={() => {
                       setActiveTab('manual');
-                      setApiError(null);
                     }}
                     className="h-8 text-xs gap-1.5 px-4 rounded-lg"
                   >
@@ -278,22 +276,6 @@ export function MerchantLoyaltyScanner({
             </CardHeader>
 
             <CardContent className="flex flex-col items-center gap-6 pt-2 pb-6">
-              {/* Global API Error Alert */}
-              {apiError && (
-                <div
-                  className="w-full max-w-sm p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-start gap-2.5"
-                  role="alert"
-                >
-                  <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <span className="font-semibold block">Échec de la reconnaissance</span>
-                    <span className="text-muted-foreground block text-[11px] leading-relaxed">
-                      {apiError}
-                    </span>
-                  </div>
-                </div>
-              )}
-
               {/* Tab Viewport */}
               {activeTab === 'camera' ? (
                 <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>

@@ -8,6 +8,7 @@ import {
 } from '@/components/CatalogItemCard';
 import { useCart } from '@/hooks/useCart';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 import { type LoyaltyGift, getGiftStockStatus } from '@/types/gift';
 import { Coins, Store as StoreIcon, LogIn, ShoppingBag, Check, Lock } from 'lucide-react';
 
@@ -32,6 +33,13 @@ export function InteractiveGiftCard({
 }: InteractiveGiftCardProps) {
   const { items, addItem, totalPointsCost } = useCart();
   const [justAdded, setJustAdded] = React.useState(false);
+  const justAddedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+    };
+  }, []);
 
   const stockStatus = getGiftStockStatus(gift.stock);
   const isOutOfStock = stockStatus === 'OUT_OF_STOCK';
@@ -60,7 +68,13 @@ export function InteractiveGiftCard({
     });
     if (res.success) {
       setJustAdded(true);
-      setTimeout(() => setJustAdded(false), 1800);
+      toast.success(`Cadeau "${gift.name}" ajouté au panier !`, {
+        action: { label: 'Voir le panier', href: ROUTES.cart.path },
+      });
+      if (justAddedTimerRef.current) clearTimeout(justAddedTimerRef.current);
+      justAddedTimerRef.current = setTimeout(() => setJustAdded(false), 1800);
+    } else {
+      toast.warning(res.message || 'Impossible d’ajouter ce cadeau au panier.');
     }
   };
 

@@ -17,6 +17,8 @@ import {
 } from '@/types/pagination';
 import type { OrderResponse } from '@/types/order';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -29,8 +31,6 @@ import {
   XCircle,
   Store,
   Calendar,
-  AlertCircle,
-  RefreshCw,
   Mail,
   ArrowRight,
   Loader2,
@@ -48,12 +48,7 @@ export function CustomerOrdersSection() {
   const listTopRef = React.useRef<HTMLDivElement | null>(null);
 
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
-  const [downloadError, setDownloadError] = React.useState<{ id: string; message: string } | null>(
-    null
-  );
-
   const [resendingId, setResendingId] = React.useState<string | null>(null);
-  const [resendSuccessId, setResendSuccessId] = React.useState<string | null>(null);
   const [expandedItineraryRef, setExpandedItineraryRef] = React.useState<string | null>(null);
 
   const fetchOrdersPage = React.useCallback(
@@ -100,7 +95,6 @@ export function CustomerOrdersSection() {
     const isCompleted = (order.status || '').toUpperCase() === 'COMPLETED';
     try {
       setDownloadingId(targetId);
-      setDownloadError(null);
       const { blob, filename } = await downloadOrderReceiptPdf(
         targetId,
         token || undefined,
@@ -108,17 +102,14 @@ export function CustomerOrdersSection() {
         order.status
       );
       triggerBlobDownload(blob, filename);
+      toast.success(isCompleted ? 'Facture PDF téléchargée.' : 'Bon de retrait PDF téléchargé.');
     } catch (err) {
-      console.error('Erreur téléchargement document PDF:', err);
-      setDownloadError({
-        id: targetId,
-        message:
-          err instanceof Error
-            ? err.message
-            : isCompleted
-              ? 'Erreur lors du téléchargement de la facture.'
-              : 'Erreur lors du téléchargement du bon de retrait.',
-      });
+      toast.fromError(
+        err,
+        isCompleted
+          ? 'Erreur lors du téléchargement de la facture.'
+          : 'Erreur lors du téléchargement du bon de retrait.'
+      );
     } finally {
       setDownloadingId(null);
     }
@@ -126,21 +117,17 @@ export function CustomerOrdersSection() {
 
   const handleResendEmail = async (order: OrderResponse) => {
     const targetId = order.uid;
+    const isCompleted = (order.status || '').toUpperCase() === 'COMPLETED';
     try {
       setResendingId(targetId);
-      setDownloadError(null);
       await resendOrderReceiptEmail(targetId, token || undefined);
-      setResendSuccessId(targetId);
-      setTimeout(() => {
-        setResendSuccessId(null);
-      }, 4000);
+      toast.success(
+        isCompleted
+          ? 'Facture renvoyée par email avec succès !'
+          : 'Bon de retrait renvoyé par email avec succès !'
+      );
     } catch (err) {
-      console.error('Erreur renvoi email:', err);
-      setDownloadError({
-        id: targetId,
-        message:
-          err instanceof Error ? err.message : 'Impossible de renvoyer l’email de confirmation.',
-      });
+      toast.fromError(err, 'Impossible de renvoyer l’email de confirmation.');
     } finally {
       setResendingId(null);
     }
@@ -300,22 +287,7 @@ export function CustomerOrdersSection() {
 
       {/* Error state */}
       {!isLoading && error && (
-        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive flex items-start gap-3">
-          <AlertCircle className="size-5 mt-0.5 shrink-0" />
-          <div className="flex-1 text-sm">
-            <p className="font-semibold">Erreur de chargement</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{error}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={fetchOrders}
-              className="mt-3 text-xs gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className="size-3.5" />
-              Réessayer
-            </Button>
-          </div>
-        </div>
+        <LoadErrorState compact title="Impossible de charger vos commandes" onRetry={fetchOrders} />
       )}
 
       {/* Not authenticated state */}
@@ -381,9 +353,6 @@ export function CustomerOrdersSection() {
             const canDownload = isPaid || isCompleted;
             const isDownloading = downloadingId === orderKey;
             const isResending = resendingId === orderKey;
-            const resendSuccess = resendSuccessId === orderKey;
-            const currentError =
-              downloadError && downloadError.id === orderKey ? downloadError.message : null;
 
             return (
               <Card
@@ -503,26 +472,6 @@ export function CustomerOrdersSection() {
                           );
                         })}
                       </div>
-                    </div>
-                  )}
-
-                  {/* Error notice if download/resend failed */}
-                  {currentError && (
-                    <div className="p-2.5 rounded-lg bg-destructive/10 text-destructive text-xs flex items-center gap-2">
-                      <AlertCircle className="size-4 shrink-0" />
-                      <span>{currentError}</span>
-                    </div>
-                  )}
-
-                  {/* Success notice for email resend */}
-                  {resendSuccess && (
-                    <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
-                      <CheckCircle2 className="size-4 shrink-0" />
-                      <span>
-                        {isCompleted
-                          ? 'Facture renvoyée par email avec succès !'
-                          : 'Bon de retrait renvoyé par email avec succès !'}
-                      </span>
                     </div>
                   )}
 

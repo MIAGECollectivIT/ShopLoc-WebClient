@@ -23,6 +23,8 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 
 interface ClickAndCollectItineraryCardProps {
   orderReference?: string;
@@ -37,7 +39,7 @@ export function ClickAndCollectItineraryCard({
 }: ClickAndCollectItineraryCardProps) {
   const [itinerary, setItinerary] = React.useState<OptimizeItineraryResponse | null>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const [hasLoadError, setHasLoadError] = React.useState<boolean>(false);
 
   // User preferences
   const [transportMode, setTransportMode] = React.useState<TransportMode>('DRIVING');
@@ -52,7 +54,7 @@ export function ClickAndCollectItineraryCard({
 
   const fetchItinerary = React.useCallback(async () => {
     setIsLoading(true);
-    setError(null);
+    setHasLoadError(false);
     try {
       let res: OptimizeItineraryResponse;
       const originLat = userCoords ? userCoords.latitude : null;
@@ -81,9 +83,11 @@ export function ClickAndCollectItineraryCard({
 
       setItinerary(res);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Impossible de calculer l'itinéraire de retrait"
-      );
+      setHasLoadError(true);
+      toast.fromError(err, "Impossible de calculer l'itinéraire de retrait.", {
+        id: 'itinerary-fetch-error',
+        action: { label: 'Réessayer', onClick: () => void fetchItinerary() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -95,7 +99,7 @@ export function ClickAndCollectItineraryCard({
 
   const handleUseCurrentPosition = () => {
     if (!navigator.geolocation) {
-      setError('La géolocalisation n’est pas supportée par votre navigateur.');
+      toast.error('La géolocalisation n’est pas supportée par votre navigateur.');
       return;
     }
     setIsLocating(true);
@@ -110,7 +114,7 @@ export function ClickAndCollectItineraryCard({
       },
       () => {
         setIsLocating(false);
-        setError('Impossible de récupérer votre position géographique.');
+        toast.error('Impossible de récupérer votre position géographique.');
       },
       { timeout: 8000 }
     );
@@ -241,12 +245,13 @@ export function ClickAndCollectItineraryCard({
           </div>
         )}
 
-        {/* Error notice */}
-        {error && !isLoading && (
-          <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-xs text-destructive flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
+        {/* Load error fallback */}
+        {!isLoading && hasLoadError && !itinerary && (
+          <LoadErrorState
+            compact
+            title="Calcul de l'itinéraire indisponible"
+            onRetry={() => void fetchItinerary()}
+          />
         )}
 
         {/* Successful calculation result */}

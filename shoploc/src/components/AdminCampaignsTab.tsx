@@ -37,7 +37,9 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertCircle, CheckCircle2, Megaphone, Plus, RefreshCw, Send } from 'lucide-react';
+import { toast } from '@/lib/toast';
+import { Megaphone, Plus, RefreshCw, Send } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export function AdminCampaignsTabSkeleton() {
   return (
@@ -75,8 +77,7 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
   const [campaigns, setCampaigns] = React.useState<PromotionalCampaign[]>(initialCampaigns ?? []);
   const [stores, setStores] = React.useState<Store[]>([]);
   const [isLoading, setIsLoading] = React.useState<boolean>(!initialCampaigns);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  const [hasLoadError, setHasLoadError] = React.useState<boolean>(false);
 
   const [showBuilder, setShowBuilder] = React.useState<boolean>(false);
   const [builderDraft, setBuilderDraft] = React.useState<CampaignDraft>(EMPTY_CAMPAIGN_DRAFT);
@@ -89,27 +90,27 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
   const [executions, setExecutions] = React.useState<CampaignExecution[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = React.useState<boolean>(false);
 
-  const showToast = React.useCallback((msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((cur) => (cur === msg ? null : cur));
-    }, 4000);
-  }, []);
-
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
-    setLoadError(null);
+    setHasLoadError(false);
     try {
       const [campaignList, storeList] = await Promise.all([
         listCampaigns(),
-        getStores(false).catch(() => [] as Store[]),
+        getStores(false).catch(() => {
+          toast.warning('Impossible de charger la liste des commerces pour le ciblage.', {
+            id: 'admin-campaigns-stores-load-error',
+          });
+          return [] as Store[];
+        }),
       ]);
       setCampaigns(campaignList);
       setStores(storeList);
     } catch (err: unknown) {
-      setLoadError(
-        err instanceof Error ? err.message : 'Impossible de charger les campagnes promotionnelles.'
-      );
+      setHasLoadError(true);
+      toast.error(getErrorMessage(err, 'Impossible de charger les campagnes promotionnelles.'), {
+        id: 'admin-campaigns-load-error',
+        action: { label: 'Réessayer', onClick: () => void loadData() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -121,7 +122,11 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
     } else {
       void getStores(false)
         .then(setStores)
-        .catch(() => {});
+        .catch(() => {
+          toast.warning('Impossible de charger la liste des commerces pour le ciblage.', {
+            id: 'admin-campaigns-stores-load-error',
+          });
+        });
     }
   }, [initialCampaigns, loadData]);
 
@@ -158,25 +163,25 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
         let updated: PromotionalCampaign;
         if (action === 'send-now') {
           updated = await sendCampaignNow(publicId);
-          showToast(`Campagne envoyée (${updated.lastRecipientCount} destinataire(s)).`);
+          toast.success(`Campagne envoyée (${updated.lastRecipientCount} destinataire(s)).`);
         } else if (action === 'pause') {
           updated = await pauseCampaign(publicId);
-          showToast('Campagne suspendue.');
+          toast.success('Campagne suspendue.');
         } else if (action === 'resume') {
           updated = await resumeCampaign(publicId);
-          showToast('Campagne réactivée.');
+          toast.success('Campagne réactivée.');
         } else {
           updated = await cancelCampaign(publicId);
-          showToast('Campagne annulée.');
+          toast.success('Campagne annulée.');
         }
         setCampaigns((prev) => prev.map((c) => (c.publicId === publicId ? updated : c)));
       } catch (err: unknown) {
-        showToast(err instanceof Error ? err.message : "Impossible d'effectuer cette action.");
+        toast.error(getErrorMessage(err, "Impossible d'effectuer cette action."));
       } finally {
         setBusyCampaignId(null);
       }
     },
-    [showToast]
+    []
   );
 
   const handleOpenHistory = React.useCallback(async (campaign: PromotionalCampaign) => {
@@ -184,8 +189,9 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
     setIsLoadingHistory(true);
     try {
       setExecutions(await getCampaignExecutions(campaign.publicId));
-    } catch {
+    } catch (err: unknown) {
       setExecutions([]);
+      toast.error(getErrorMessage(err, "Impossible de charger l'historique d'exécution."));
     } finally {
       setIsLoadingHistory(false);
     }
@@ -197,38 +203,6 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
 
   return (
     <div className="space-y-6">
-      {toastMessage && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300"
-        >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0" />
-            <span>{toastMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="text-xs underline opacity-80 hover:opacity-100"
-          >
-            Fermer
-          </button>
-        </div>
-      )}
-
-      {loadError && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{loadError}</span>
-          </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => void loadData()}>
-            <RefreshCw className="size-3.5 mr-1.5" />
-            Réessayer
-          </Button>
-        </div>
-      )}
-
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-foreground">
@@ -269,7 +243,7 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
             setCampaigns((prev) => [created, ...prev]);
             setShowBuilder(false);
             setBuilderDraft(EMPTY_CAMPAIGN_DRAFT);
-            showToast(
+            toast.success(
               wasSentNow
                 ? `Campagne "${created.title}" envoyée à ${created.lastRecipientCount} destinataire(s).`
                 : `Campagne "${created.title}" programmée avec succès.`
@@ -314,30 +288,48 @@ export function AdminCampaignsTab({ initialCampaigns }: AdminCampaignsTabProps) 
               <Megaphone className="size-6" />
             </EmptyMedia>
             <EmptyTitle>
-              {campaigns.length === 0
-                ? 'Aucune campagne promotionnelle'
-                : 'Aucune campagne pour ce statut'}
+              {hasLoadError
+                ? 'Impossible de charger les campagnes'
+                : campaigns.length === 0
+                  ? 'Aucune campagne promotionnelle'
+                  : 'Aucune campagne pour ce statut'}
             </EmptyTitle>
             <EmptyDescription>
-              {campaigns.length === 0
-                ? 'Créez votre première campagne HTML ciblée (promo, réactivation, enquête de satisfaction) pour engager vos utilisateurs.'
-                : 'Modifiez le filtre ci-dessus ou créez une nouvelle campagne.'}
+              {hasLoadError
+                ? 'Vérifiez votre connexion puis réessayez de charger les campagnes.'
+                : campaigns.length === 0
+                  ? 'Créez votre première campagne HTML ciblée (promo, réactivation, enquête de satisfaction) pour engager vos utilisateurs.'
+                  : 'Modifiez le filtre ci-dessus ou créez une nouvelle campagne.'}
             </EmptyDescription>
           </EmptyHeader>
-          {campaigns.length === 0 && (
+          {hasLoadError ? (
             <EmptyContent>
               <Button
                 type="button"
-                onClick={() => {
-                  setBuilderDraft(EMPTY_CAMPAIGN_DRAFT);
-                  setShowBuilder(true);
-                }}
+                variant="outline"
+                onClick={() => void loadData()}
                 className="gap-1.5"
               >
-                <Plus className="size-4" />
-                Créer une campagne
+                <RefreshCw className="size-4" />
+                Réessayer
               </Button>
             </EmptyContent>
+          ) : (
+            campaigns.length === 0 && (
+              <EmptyContent>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setBuilderDraft(EMPTY_CAMPAIGN_DRAFT);
+                    setShowBuilder(true);
+                  }}
+                  className="gap-1.5"
+                >
+                  <Plus className="size-4" />
+                  Créer une campagne
+                </Button>
+              </EmptyContent>
+            )
           )}
         </Empty>
       ) : (

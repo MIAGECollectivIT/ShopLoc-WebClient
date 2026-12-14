@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Store as StoreIcon, AlertCircle, Search } from 'lucide-react';
+import { Store as StoreIcon, Search } from 'lucide-react';
 import type { Store } from '@/types/store';
 import type { PageResponse } from '@/types/pagination';
 import { getStoresPage, getStoreCategories } from '@/lib/api';
@@ -8,6 +8,7 @@ import { StoreCard } from '@/components/StoreCard';
 import { StoreSearchBar } from '@/components/StoreSearchBar';
 import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
 import { Button } from '@/components/ui/button';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 
 export interface StoreDirectoryViewProps {
   initialPage?: PageResponse<Store> | null;
@@ -182,13 +183,7 @@ export function StoreDirectoryView({
         )}
 
         {fetchError && (
-          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-            <AlertCircle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{fetchError}</p>
-            <Button variant="outline" size="sm" onClick={retry}>
-              Réessayer
-            </Button>
-          </div>
+          <LoadErrorState title="Impossible de charger l'annuaire des commerces" onRetry={retry} />
         )}
 
         {isLoading ? (

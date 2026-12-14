@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { normalizeAmountInput, physicalSaleFormSchema } from '@/lib/validation/physicalSale';
 import { calculateSimulatedPoints } from '@/lib/validation/loyalty';
 import { getStoreLoyaltyRate, recordPhysicalSale } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import type { CustomerIdentificationResponse } from '@/types/user';
 import type { MerchantLoyaltyRate } from '@/types/loyalty';
 import type { PhysicalSaleResponse } from '@/types/sales';
@@ -31,6 +32,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { cn } from 'cn';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface PhysicalCheckoutFormProps {
   storeUid: string;
@@ -61,7 +63,6 @@ export function PhysicalCheckoutForm({
 }: PhysicalCheckoutFormProps) {
   const [amount, setAmount] = React.useState('');
   const [fieldError, setFieldError] = React.useState<string | null>(null);
-  const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   // Store loyalty rate state
@@ -109,25 +110,20 @@ export function PhysicalCheckoutForm({
     const normalized = normalizeAmountInput(rawValue);
     setAmount(normalized);
     setFieldError(null);
-    setServerError(null);
   };
 
   const handleApplyPreset = (preset: string) => {
     setAmount(preset);
     setFieldError(null);
-    setServerError(null);
   };
 
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFieldError(null);
-    setServerError(null);
 
     // Rule 1: Impose identified customer presence
     if (!customer || !customer.clientCode) {
-      setServerError(
-        'Un client identifié est obligatoire pour enregistrer un encaissement physique.'
-      );
+      toast.error('Un client identifié est obligatoire pour enregistrer un encaissement physique.');
       return;
     }
 
@@ -157,11 +153,11 @@ export function PhysicalCheckoutForm({
         paymentMethod: 'PHYSICAL_CASH',
       });
 
+      toast.success('Encaissement enregistré avec succès !');
       onSuccess(response);
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'encaissement.";
-      setServerError(message);
+      const message = getErrorMessage(err, "Erreur lors de l'enregistrement de l'encaissement.");
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -257,17 +253,6 @@ export function PhysicalCheckoutForm({
 
       <form onSubmit={handleSubmit}>
         <CardContent className="space-y-4 pb-4">
-          {/* Server Error Alert */}
-          {serverError && (
-            <div
-              className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-start gap-2"
-              role="alert"
-            >
-              <AlertCircle className="size-4 shrink-0 mt-0.5" />
-              <span>{serverError}</span>
-            </div>
-          )}
-
           {/* Quick Amount Presets */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs text-muted-foreground">

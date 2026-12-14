@@ -16,13 +16,13 @@ import { PasswordInput } from './PasswordInput';
 import { loginZodSchema, type LoginFormData } from '@/lib/validation/login';
 import { loginUser, logoutUser } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { toast } from '@/lib/toast';
 import { ROUTES } from '@/config/routes';
 import type { UserResponse } from '@/types/user';
 import {
   LogIn,
   LogOut,
   Loader2,
-  AlertCircle,
   CheckCircle2,
   Store as StoreIcon,
   UserPlus,
@@ -32,6 +32,7 @@ import {
   Smartphone,
   ShieldCheck,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export function LoginForm() {
   const { isAuthenticated, user: authUser, isLoading } = useAuth();
@@ -40,7 +41,6 @@ export function LoginForm() {
   React.useEffect(() => {
     setMounted(true);
   }, []);
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [loggedInUser, setLoggedInUser] = React.useState<UserResponse | null>(null);
 
   const currentUser =
@@ -60,19 +60,15 @@ export function LoginForm() {
   });
 
   const onSubmit = async (values: LoginFormData) => {
-    setErrorMessage(null);
     try {
       const user = await loginUser({
         email: values.email,
         password: values.password,
       });
       setLoggedInUser(user);
+      toast.success(`Bienvenue ${user.firstName || user.email} !`);
     } catch (err: unknown) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Une erreur inattendue est survenue lors de la connexion.'
-      );
+      toast.error(getErrorMessage(err, 'Une erreur inattendue est survenue lors de la connexion.'));
     }
   };
 
@@ -201,6 +197,7 @@ export function LoginForm() {
             onClick={async () => {
               await logoutUser();
               setLoggedInUser(null);
+              toast.flash({ variant: 'info', title: 'Vous avez été déconnecté.' });
               window.location.href = '/login';
             }}
           >
@@ -226,13 +223,6 @@ export function LoginForm() {
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <CardContent className="space-y-4 pb-6">
-          {errorMessage && (
-            <div className="flex items-center gap-2.5 p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-sm">
-              <AlertCircle className="size-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
           <Field>
             <FieldLabel htmlFor="email">Adresse email</FieldLabel>
             <Input

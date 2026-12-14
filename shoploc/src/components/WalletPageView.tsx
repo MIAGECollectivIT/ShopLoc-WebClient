@@ -4,9 +4,11 @@ import { getWallet, getWalletTransactions, getUserPointsBalance } from '@/lib/ap
 import type { Wallet, WalletTransaction } from '@/types/wallet';
 import type { UserPointsBalanceResponse } from '@/types/loyalty';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { Card, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { AlertCircle, RefreshCw, Wallet as WalletIcon } from 'lucide-react';
+import { Wallet as WalletIcon } from 'lucide-react';
 import { WalletBalanceCard } from './WalletBalanceCard';
 import { WalletConditionsCard } from './WalletConditionsCard';
 import { WalletReloadCard } from './WalletReloadCard';
@@ -19,9 +21,9 @@ export function WalletPageView() {
   const [transactions, setTransactions] = React.useState<WalletTransaction[]>([]);
   const [pointsBalance, setPointsBalance] = React.useState<UserPointsBalanceResponse | null>(null);
   const [pointsUnavailable, setPointsUnavailable] = React.useState(false);
+  const [hasLoadError, setHasLoadError] = React.useState(false);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
 
   const loadData = React.useCallback(
     async (refreshOnly = false) => {
@@ -35,7 +37,7 @@ export function WalletPageView() {
       } else {
         setIsLoading(true);
       }
-      setError(null);
+      setHasLoadError(false);
 
       try {
         const [walletData, txData, pointsData] = await Promise.all([
@@ -55,12 +57,11 @@ export function WalletPageView() {
           }
         );
       } catch (err: unknown) {
-        console.error('Erreur chargement portefeuille:', err);
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Impossible de récupérer les informations de votre porte-monnaie.'
-        );
+        setHasLoadError(true);
+        toast.fromError(err, 'Impossible de récupérer les informations de votre porte-monnaie.', {
+          id: 'wallet-load-error',
+          action: { label: 'Réessayer', onClick: () => void loadData(false) },
+        });
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
@@ -79,8 +80,10 @@ export function WalletPageView() {
       try {
         const updatedTxs = await getWalletTransactions(token || undefined);
         setTransactions(updatedTxs);
-      } catch (err: unknown) {
-        console.error('Erreur actualisation historique:', err);
+      } catch {
+        toast.warning("Votre solde a été crédité, mais l'historique n'a pas pu être actualisé.", {
+          id: 'wallet-history-refresh-error',
+        });
       }
     },
     [token]
@@ -107,27 +110,17 @@ export function WalletPageView() {
     );
   }
 
+  if (!isLoading && hasLoadError && !wallet) {
+    return (
+      <LoadErrorState
+        title="Impossible de charger votre portefeuille"
+        onRetry={() => void loadData(false)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-8">
-      {error && (
-        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive flex items-start gap-3">
-          <AlertCircle className="size-5 mt-0.5 shrink-0" />
-          <div className="flex-1 text-sm">
-            <p className="font-semibold">Erreur de chargement</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{error}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => loadData(false)}
-              className="mt-3 text-xs gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className="size-3.5" />
-              Réessayer
-            </Button>
-          </div>
-        </div>
-      )}
-
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-5 flex flex-col">
           <WalletBalanceCard

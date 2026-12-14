@@ -8,6 +8,7 @@ import {
   getVfpDailyEligibility,
 } from '@/lib/api';
 import { ROUTES } from '@/config/routes';
+import { toast } from '@/lib/toast';
 import type { VfpDailyEligibility } from '@/types/loyalty';
 import {
   Bus,
@@ -20,6 +21,7 @@ import {
   ParkingSquare,
   Ticket,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface VfpPermanentBenefitCardsProps {
   isAuthenticated: boolean;
@@ -40,8 +42,6 @@ export function VfpPermanentBenefitCards({
   const [livePlates, setLivePlates] = React.useState<string[] | null>(null);
   const [selectedPlate, setSelectedPlate] = React.useState<string>('');
   const [submitting, setSubmitting] = React.useState<'parking' | 'transit' | null>(null);
-  const [parkingError, setParkingError] = React.useState<string | null>(null);
-  const [transitError, setTransitError] = React.useState<string | null>(null);
 
   const effectivePlates = livePlates ?? licensePlates;
 
@@ -101,14 +101,12 @@ export function VfpPermanentBenefitCards({
       return;
     }
     setSubmitting('parking');
-    setParkingError(null);
     try {
       await activateVfpParkingSession(plate);
       await loadEligibility();
+      toast.success(`Stationnement gratuit (20 min) activé pour ${plate} !`);
     } catch (err: unknown) {
-      setParkingError(
-        err instanceof Error ? err.message : "Impossible d'activer le stationnement."
-      );
+      toast.error(getErrorMessage(err, "Impossible d'activer le stationnement."));
     } finally {
       setSubmitting(null);
     }
@@ -116,14 +114,12 @@ export function VfpPermanentBenefitCards({
 
   const handleActivateTransit = async () => {
     setSubmitting('transit');
-    setTransitError(null);
     try {
       await activateVfpTransitTicket();
       await loadEligibility();
+      toast.success('Titre de transport gratuit (1h) activé !');
     } catch (err: unknown) {
-      setTransitError(
-        err instanceof Error ? err.message : "Impossible d'activer le ticket de transport."
-      );
+      toast.error(getErrorMessage(err, "Impossible d'activer le ticket de transport."));
     } finally {
       setSubmitting(null);
     }
@@ -265,8 +261,8 @@ export function VfpPermanentBenefitCards({
         valueSlot={freeBadge}
         description="20 min de stationnement offertes en voirie (1 avantage au choix par jour : stationnement ou transport)."
         extraBody={
-          <div className="space-y-1.5">
-            {isVfp && isEligibleToday && effectivePlates.length > 1 && (
+          isVfp && isEligibleToday && effectivePlates.length > 1 ? (
+            <div className="space-y-1.5">
               <select
                 aria-label="Sélectionner une plaque d'immatriculation"
                 value={selectedPlate || effectivePlates[0]}
@@ -279,11 +275,8 @@ export function VfpPermanentBenefitCards({
                   </option>
                 ))}
               </select>
-            )}
-            {parkingError && submitting !== 'parking' && (
-              <p className="text-[11px] text-destructive pt-0.5">{parkingError}</p>
-            )}
-          </div>
+            </div>
+          ) : undefined
         }
         footer={renderParkingAction()}
       />
@@ -304,11 +297,6 @@ export function VfpPermanentBenefitCards({
         title="Ticket de transport offert"
         valueSlot={freeBadge}
         description="1 titre de transport en commun offert par jour (1 avantage au choix par jour : transport ou stationnement)."
-        extraBody={
-          transitError && submitting !== 'transit' ? (
-            <p className="text-[11px] text-destructive pt-1">{transitError}</p>
-          ) : undefined
-        }
         footer={renderTransitAction()}
       />
     </>

@@ -2,8 +2,10 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { adjustGiftStock } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import type { LoyaltyGift } from '@/types/gift';
-import { Minus, Plus, Loader2, AlertCircle } from 'lucide-react';
+import { Minus, Plus, Loader2 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface GiftStockControlProps {
   gift: LoyaltyGift;
@@ -15,7 +17,6 @@ export function GiftStockControl({ gift, onStockUpdated, className = '' }: GiftS
   const [currentStock, setCurrentStock] = React.useState(gift.stock);
   const [inputValue, setInputValue] = React.useState(String(gift.stock));
   const [isUpdating, setIsUpdating] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     setCurrentStock(gift.stock);
@@ -26,7 +27,6 @@ export function GiftStockControl({ gift, onStockUpdated, className = '' }: GiftS
     if (isUpdating) return;
     if (delta < 0 && currentStock <= 0) return;
 
-    setError(null);
     setIsUpdating(true);
     try {
       const updated = await adjustGiftStock(gift.storeUid, gift.uid, delta);
@@ -34,8 +34,7 @@ export function GiftStockControl({ gift, onStockUpdated, className = '' }: GiftS
       setInputValue(String(updated.stock));
       onStockUpdated?.(updated);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erreur stock');
-      setTimeout(() => setError(null), 3500);
+      toast.error(getErrorMessage(err, 'Erreur lors de la mise à jour du stock'));
     } finally {
       setIsUpdating(false);
     }
@@ -50,7 +49,6 @@ export function GiftStockControl({ gift, onStockUpdated, className = '' }: GiftS
     if (parsed === currentStock) return;
 
     const delta = parsed - currentStock;
-    setError(null);
     setIsUpdating(true);
     try {
       const updated = await adjustGiftStock(gift.storeUid, gift.uid, delta);
@@ -58,9 +56,8 @@ export function GiftStockControl({ gift, onStockUpdated, className = '' }: GiftS
       setInputValue(String(updated.stock));
       onStockUpdated?.(updated);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erreur stock');
+      toast.error(getErrorMessage(err, 'Erreur lors de la mise à jour du stock'));
       setInputValue(String(currentStock));
-      setTimeout(() => setError(null), 3500);
     } finally {
       setIsUpdating(false);
     }
@@ -120,13 +117,6 @@ export function GiftStockControl({ gift, onStockUpdated, className = '' }: GiftS
           <Plus className="size-3.5" />
         </Button>
       </div>
-
-      {error && (
-        <p className="text-[11px] text-destructive flex items-center gap-1 px-1">
-          <AlertCircle className="size-3 shrink-0" />
-          <span>{error}</span>
-        </p>
-      )}
     </div>
   );
 }

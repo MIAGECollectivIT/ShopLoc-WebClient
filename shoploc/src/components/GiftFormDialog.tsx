@@ -15,6 +15,7 @@ import { giftSchema } from '@/lib/validation/gift';
 import { calculatePointsEuroEquivalent } from '@/lib/validation/loyalty';
 import { compressImageForUpload } from '@/lib/image';
 import { createGift, getStoreLoyaltyRate, updateGift } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import { resolveGiftImageUrl } from '@/lib/image';
 import type { LoyaltyGift, GiftCreateRequest, GiftUpdateRequest } from '@/types/gift';
 import type { MerchantLoyaltyRate } from '@/types/loyalty';
@@ -31,6 +32,7 @@ import {
   Image as ImageIcon,
   Crown,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface GiftFormDialogProps {
   storeUid: string;
@@ -63,7 +65,6 @@ export function GiftFormDialog({
   const [vfpExclusive, setVfpExclusive] = React.useState(false);
 
   const [errors, setErrors] = React.useState<Record<string, string>>({});
-  const [serverError, setServerError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [loyaltyRate, setLoyaltyRate] = React.useState<MerchantLoyaltyRate | null>(null);
 
@@ -130,7 +131,6 @@ export function GiftFormDialog({
       fileInputRef.current.value = '';
     }
     setErrors({});
-    setServerError(null);
   }, [gift, isOpen, storeUid]);
 
   // Revoke object URL when unmounting or replacing
@@ -205,7 +205,6 @@ export function GiftFormDialog({
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
     setErrors({});
-    setServerError(null);
 
     const rawValues = {
       name,
@@ -266,10 +265,8 @@ export function GiftFormDialog({
       onSuccess(saved);
       onClose();
     } catch (err: unknown) {
-      setServerError(
-        err instanceof Error
-          ? err.message
-          : 'Une erreur inattendue est survenue lors de l’enregistrement.'
+      toast.error(
+        getErrorMessage(err, 'Une erreur inattendue est survenue lors de l’enregistrement.')
       );
     } finally {
       setIsSubmitting(false);
@@ -296,13 +293,6 @@ export function GiftFormDialog({
             </div>
           </div>
         </DialogHeader>
-
-        {serverError && (
-          <div className="border border-destructive/50 bg-destructive/10 p-3 rounded-lg text-destructive text-xs flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <p>{serverError}</p>
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
           {/* Name */}

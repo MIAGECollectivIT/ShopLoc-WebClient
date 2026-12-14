@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import {
   Empty,
   EmptyHeader,
@@ -17,7 +17,7 @@ import { InteractiveGiftCard, InteractiveGiftCardSkeleton } from './InteractiveG
 import { CatalogPaginationBar } from './CatalogPaginationBar';
 import { VfpPrivilegesBanner } from './VfpPrivilegesBanner';
 import { VfpBenefitsDialog } from './VfpBenefitsDialog';
-import { Gift, Coins, RefreshCw, AlertCircle, Crown } from 'lucide-react';
+import { Gift, Coins, Crown } from 'lucide-react';
 
 export interface StoreClientGiftsCatalogProps {
   storeUid: string;
@@ -149,20 +149,10 @@ export function StoreClientGiftsCatalog({
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-            <AlertCircle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={loadGifts}
-              className="gap-1.5 text-xs"
-            >
-              <RefreshCw className="size-3.5" />
-              <span>Réessayer</span>
-            </Button>
-          </div>
+          <LoadErrorState
+            title="Impossible de charger les cadeaux du commerce"
+            onRetry={loadGifts}
+          />
         ) : displayedGifts.length === 0 ? (
           <Empty className="border border-border rounded-xl bg-card p-12">
             <EmptyHeader>

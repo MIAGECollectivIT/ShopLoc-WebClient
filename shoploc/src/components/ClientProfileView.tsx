@@ -3,6 +3,7 @@ import { useAuth } from '@/lib/auth';
 import {
   getCurrentUserProfile,
   getAdminUserById,
+  logoutUser,
   addVehicle,
   updateVehicle,
   deleteVehicle,
@@ -12,6 +13,8 @@ import {
 import { ROUTES } from '@/config/routes';
 import { DPO_EMAIL, DPO_MAILTO } from '@/config/legal';
 import { formatPoints } from '@/lib/format';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { UUID_REGEX } from '@/lib/validation/store';
 import type { UserResponse } from '@/types/user';
 import type { UserPointsBalanceResponse, UserVfpStatus } from '@/types/loyalty';
@@ -50,7 +53,6 @@ import {
   Store,
   ShoppingBag,
   ShieldCheck,
-  AlertCircle,
   LogIn,
   IdCard,
   Plus,
@@ -66,7 +68,7 @@ export interface ClientProfileViewProps {
 }
 
 export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProfileViewProps = {}) {
-  const { user: authUser, isAuthenticated, isLoading: authLoading, logout } = useAuth();
+  const { user: authUser, isAuthenticated, isLoading: authLoading } = useAuth();
   const [mounted, setMounted] = React.useState(false);
 
   React.useEffect(() => {
@@ -88,103 +90,110 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
   );
 
   const [profile, setProfile] = React.useState<UserResponse | null>(null);
+  const [hasProfileLoadError, setHasProfileLoadError] = React.useState(false);
   const [vfpStatus, setVfpStatus] = React.useState<UserVfpStatus | null>(null);
   const [pointsBalance, setPointsBalance] = React.useState<UserPointsBalanceResponse | null>(null);
   const [pointsUnavailable, setPointsUnavailable] = React.useState(false);
   const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
   const [isManageVehiclesOpen, setIsManageVehiclesOpen] = React.useState(false);
   const [isBenefitsModalOpen, setIsBenefitsModalOpen] = React.useState(false);
   const [revocationForecast, setRevocationForecast] = React.useState<VfpRevocationForecast | null>(
     null
   );
+  const profileLoadSeqRef = React.useRef(0);
 
-  React.useEffect(() => {
-    let isMounted = true;
-
-    async function loadProfile() {
-      if (!isAuthenticated && !authLoading) {
-        setIsLoading(false);
-        return;
-      }
-
-      try {
-        setError(null);
-        const data =
-          isAdminConsultation && queryUserId
-            ? await getAdminUserById(queryUserId)
-            : await getCurrentUserProfile();
-        if (isMounted) {
-          setProfile(data);
-          if (data?.id) {
-            getUserVfpStatus(data.id)
-              .then((vfp) => {
-                if (isMounted) setVfpStatus(vfp);
-              })
-              .catch(() => {});
-            if (data.role === 'CLIENT' || data.role === 'MERCHANT') {
-              getUserPointsBalance(data.id)
-                .then((points) => {
-                  if (isMounted) {
-                    setPointsBalance(points);
-                    setPointsUnavailable(false);
-                  }
-                })
-                .catch(() => {
-                  if (isMounted) setPointsUnavailable(true);
-                });
-            }
-          }
-        }
-      } catch (err) {
-        if (isAdminConsultation) {
-          if (isMounted) {
-            setError(
-              err instanceof Error
-                ? err.message
-                : 'Impossible de récupérer le profil de cet utilisateur.'
-            );
-          }
-        } else {
-          console.warn('Impossible de charger le profil via API, fallback sur la session:', err);
-          // Fallback to local token/session data if the API is temporarily unreachable
-          if (isMounted && authUser) {
-            setProfile({
-              id: authUser.id,
-              email: authUser.email,
-              role: authUser.role,
-              firstName: authUser.firstName || '',
-              lastName: authUser.lastName || '',
-              birthDate: authUser.birthDate || '',
-              clientCode: authUser.clientCode,
-              pickupLocation: authUser.pickupLocation,
-              licensePlates: authUser.licensePlates || [],
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            });
-          } else if (isMounted) {
-            setError(
-              err instanceof Error
-                ? err.message
-                : 'Une erreur est survenue lors de la récupération de votre profil.'
-            );
-          }
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
+  const loadProfile = React.useCallback(async () => {
+    if (!isAuthenticated && !authLoading) {
+      setIsLoading(false);
+      return;
     }
 
+    const seq = ++profileLoadSeqRef.current;
+    setIsLoading(true);
+    setHasProfileLoadError(false);
+
+    try {
+      const data =
+        isAdminConsultation && queryUserId
+          ? await getAdminUserById(queryUserId)
+          : await getCurrentUserProfile();
+      if (profileLoadSeqRef.current !== seq) return;
+
+      setProfile(data);
+      if (data?.id) {
+        getUserVfpStatus(data.id)
+          .then((vfp) => {
+            if (profileLoadSeqRef.current === seq) setVfpStatus(vfp);
+          })
+          .catch(() => {});
+        if (data.role === 'CLIENT' || data.role === 'MERCHANT') {
+          getUserPointsBalance(data.id)
+            .then((points) => {
+              if (profileLoadSeqRef.current === seq) {
+                setPointsBalance(points);
+                setPointsUnavailable(false);
+              }
+            })
+            .catch(() => {
+              if (profileLoadSeqRef.current === seq) setPointsUnavailable(true);
+            });
+        }
+      }
+    } catch (err) {
+      if (profileLoadSeqRef.current !== seq) return;
+      if (isAdminConsultation) {
+        setProfile(null);
+        setHasProfileLoadError(true);
+        toast.fromError(err, 'Impossible de récupérer le profil de cet utilisateur.', {
+          id: 'client-profile-load-error',
+          action: { label: 'Réessayer', onClick: () => void loadProfile() },
+        });
+      } else {
+        // Fallback to local token/session data if the API is temporarily unreachable
+        if (authUser) {
+          setProfile({
+            id: authUser.id,
+            email: authUser.email,
+            role: authUser.role,
+            firstName: authUser.firstName || '',
+            lastName: authUser.lastName || '',
+            birthDate: authUser.birthDate || '',
+            clientCode: authUser.clientCode,
+            pickupLocation: authUser.pickupLocation,
+            licensePlates: authUser.licensePlates || [],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          });
+          toast.warning(
+            'Affichage hors ligne : certaines informations du profil peuvent être incomplètes.',
+            {
+              id: 'client-profile-offline-fallback',
+            }
+          );
+        } else {
+          setHasProfileLoadError(true);
+          toast.fromError(err, 'Une erreur est survenue lors de la récupération de votre profil.', {
+            id: 'client-profile-load-error',
+            action: { label: 'Réessayer', onClick: () => void loadProfile() },
+          });
+        }
+      }
+    } finally {
+      if (profileLoadSeqRef.current === seq) {
+        setIsLoading(false);
+      }
+    }
+  }, [isAuthenticated, authLoading, authUser, isAdminConsultation, queryUserId]);
+
+  React.useEffect(() => {
     if (!authLoading) {
-      loadProfile();
+      void loadProfile();
     }
 
     return () => {
-      isMounted = false;
+      profileLoadSeqRef.current += 1;
     };
-  }, [isAuthenticated, authLoading, authUser, isAdminConsultation, queryUserId]);
+  }, [authLoading, loadProfile]);
 
   // Initial loading state
   if (authLoading || (isLoading && !profile)) {
@@ -247,7 +256,35 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
     );
   }
 
-  const effectiveUser = profile || authUser;
+  if (hasProfileLoadError && !profile) {
+    return (
+      <div className="max-w-xl mx-auto space-y-4">
+        <LoadErrorState
+          title={
+            isAdminConsultation
+              ? 'Impossible de charger la fiche utilisateur'
+              : 'Impossible de charger votre profil'
+          }
+          onRetry={() => void loadProfile()}
+        />
+        {isAdminConsultation && (
+          <div className="flex justify-center">
+            <Button
+              variant="outline"
+              size="sm"
+              render={<a href={`${ROUTES.adminDashboard.path}?tab=users`} />}
+              className="gap-1.5 text-xs"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>Retour à l&apos;administration</span>
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const effectiveUser = isAdminConsultation ? profile : profile || authUser;
   if (!effectiveUser) {
     return null;
   }
@@ -351,13 +388,6 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
         </div>
       )}
 
-      {error && (
-        <div className="flex items-center gap-2.5 p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-sm">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
       {/* Profile header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border bg-gradient-to-r from-emerald-500/10 via-background to-background shadow-xs">
         <div className="flex items-center gap-4">
@@ -402,8 +432,9 @@ export function ClientProfileView({ targetUserId: propTargetUserId }: ClientProf
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => {
-                logout();
+              onClick={async () => {
+                await logoutUser();
+                toast.flash({ variant: 'info', title: 'Vous avez été déconnecté.' });
                 window.location.href = ROUTES.login.path;
               }}
               className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5"

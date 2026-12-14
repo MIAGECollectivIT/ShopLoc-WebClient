@@ -11,6 +11,8 @@ import {
 } from '@/lib/api';
 import { formatDateTimeFr } from '@/lib/format';
 import { sanitizeCampaignHtml } from '@/lib/sanitizeHtml';
+import { useAuth } from '@/lib/auth';
+import { toast } from '@/lib/toast';
 import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -33,7 +35,89 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Bell, CalendarClock, CheckCheck, Megaphone, ShoppingBag } from 'lucide-react';
 
+const POLL_INTERVAL_MS = 30_000;
+const MAX_INDIVIDUAL_TOASTS = 2;
+const MAX_TRACKED_SEEN_IDS = 200;
+
+interface SeenNotificationState {
+  pickupSeeded: boolean;
+  campaignSeeded: boolean;
+  ids: Set<string>;
+}
+
+function getSeenStorageKey(userId: string): string {
+  return `shoploc_seen_notifications_${userId}`;
+}
+
+function readSeenNotificationState(storageKey: string): SeenNotificationState {
+  const empty: SeenNotificationState = {
+    pickupSeeded: false,
+    campaignSeeded: false,
+    ids: new Set<string>(),
+  };
+  if (typeof window === 'undefined') return empty;
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+    if (raw === null) return empty;
+    const parsed: unknown = JSON.parse(raw);
+    // Backwards compatibility with legacy flat array format
+    if (Array.isArray(parsed)) {
+      const validIds = parsed.filter((entry): entry is string => typeof entry === 'string');
+      return {
+        pickupSeeded: true,
+        campaignSeeded: true,
+        ids: new Set(validIds),
+      };
+    }
+    if (typeof parsed === 'object' && parsed !== null) {
+      const obj = parsed as Partial<{
+        pickupSeeded: boolean;
+        campaignSeeded: boolean;
+        ids: unknown[];
+      }>;
+      const validIds = Array.isArray(obj.ids)
+        ? obj.ids.filter((entry): entry is string => typeof entry === 'string')
+        : [];
+      return {
+        pickupSeeded: Boolean(obj.pickupSeeded),
+        campaignSeeded: Boolean(obj.campaignSeeded),
+        ids: new Set(validIds),
+      };
+    }
+    return empty;
+  } catch {
+    return empty;
+  }
+}
+
+function writeSeenNotificationState(
+  storageKey: string,
+  state: SeenNotificationState,
+  activeKeys: string[]
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    // Preserve active API keys at the tail so unread items currently returned by the backend
+    // are never evicted when capping the history size.
+    const activeSet = new Set(activeKeys);
+    const historical = Array.from(state.ids).filter((id) => !activeSet.has(id));
+    const ordered = [...historical, ...activeSet];
+    const bounded = ordered.slice(-Math.max(MAX_TRACKED_SEEN_IDS, activeSet.size));
+    sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        pickupSeeded: state.pickupSeeded,
+        campaignSeeded: state.campaignSeeded,
+        ids: bounded,
+      })
+    );
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
 export function NotificationBellDropdown() {
+  const { user } = useAuth();
   const [notifications, setNotifications] = React.useState<OrderPickupNotificationResponse[]>([]);
   const [campaignNotifications, setCampaignNotifications] = React.useState<
     UserCampaignNotification[]
@@ -41,27 +125,202 @@ export function NotificationBellDropdown() {
   const [selectedCampaignNotif, setSelectedCampaignNotif] =
     React.useState<UserCampaignNotification | null>(null);
   const [isMarkingAll, setIsMarkingAll] = React.useState(false);
+  const requestSeqRef = React.useRef(0);
+
+  const handleSelectNotification = React.useCallback(
+    async (notif: OrderPickupNotificationResponse) => {
+      if (!notif.read) {
+        setNotifications((prev) =>
+          prev.map((item) => (item.uid === notif.uid ? { ...item, read: true } : item))
+        );
+        try {
+          await markPickupNotificationRead(notif.uid);
+        } catch {
+          // Proceed with navigation even if read flag update fails
+        }
+      }
+      window.location.href = ROUTES.orderConfirmation.detail(notif.orderReference);
+    },
+    []
+  );
+
+  const handleSelectCampaignNotification = React.useCallback(
+    async (notif: UserCampaignNotification) => {
+      setSelectedCampaignNotif(notif);
+      if (!notif.read) {
+        setCampaignNotifications((prev) =>
+          prev.map((item) => (item.uid === notif.uid ? { ...item, read: true } : item))
+        );
+        try {
+          await markCampaignNotificationRead(notif.uid);
+        } catch {
+          setCampaignNotifications((prev) =>
+            prev.map((item) => (item.uid === notif.uid ? { ...item, read: false } : item))
+          );
+          toast.warning("Impossible d'enregistrer la lecture de cette notification.", {
+            id: `notif-campaign-read-error-${notif.uid}`,
+          });
+        }
+      }
+    },
+    []
+  );
+
+  const notifyNewItems = React.useCallback(
+    (
+      fetchedPickup: OrderPickupNotificationResponse[] | null,
+      fetchedCampaigns: UserCampaignNotification[] | null
+    ) => {
+      const userId = user?.id;
+      if (!userId) return;
+
+      const storageKey = getSeenStorageKey(userId);
+      const state = readSeenNotificationState(storageKey);
+
+      const activeKeys: string[] = [];
+      const nextSeen = new Set(state.ids);
+      let nextPickupSeeded = state.pickupSeeded;
+      let nextCampaignSeeded = state.campaignSeeded;
+
+      type PendingNotificationToast =
+        | { kind: 'pickup'; createdAt: string; item: OrderPickupNotificationResponse }
+        | { kind: 'campaign'; createdAt: string; item: UserCampaignNotification };
+
+      const newlyArrived: PendingNotificationToast[] = [];
+
+      if (fetchedPickup !== null) {
+        for (const item of fetchedPickup) {
+          const key = `pickup:${item.uid}`;
+          activeKeys.push(key);
+          if (state.pickupSeeded && !state.ids.has(key) && !item.read) {
+            newlyArrived.push({ kind: 'pickup', createdAt: item.createdAt, item });
+          }
+          nextSeen.add(key);
+        }
+        nextPickupSeeded = true;
+      }
+
+      if (fetchedCampaigns !== null) {
+        for (const item of fetchedCampaigns) {
+          const key = `campaign:${item.uid}`;
+          activeKeys.push(key);
+          if (state.campaignSeeded && !state.ids.has(key) && !item.read) {
+            newlyArrived.push({ kind: 'campaign', createdAt: item.createdAt, item });
+          }
+          nextSeen.add(key);
+        }
+        nextCampaignSeeded = true;
+      }
+
+      writeSeenNotificationState(
+        storageKey,
+        {
+          pickupSeeded: nextPickupSeeded,
+          campaignSeeded: nextCampaignSeeded,
+          ids: nextSeen,
+        },
+        activeKeys
+      );
+
+      if (newlyArrived.length === 0) return;
+
+      newlyArrived.sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+
+      const toDisplay = newlyArrived.slice(0, MAX_INDIVIDUAL_TOASTS);
+      for (const entry of toDisplay) {
+        if (entry.kind === 'pickup') {
+          const notif = entry.item;
+          const formattedDeadline = formatDateTimeFr(notif.pickupDeadline);
+          toast.notification({
+            id: `notif-pickup-${notif.uid}`,
+            icon: 'pickup',
+            title: notif.title,
+            description: formattedDeadline
+              ? `${notif.message} (Limite : ${formattedDeadline})`
+              : notif.message,
+            action: {
+              label: 'Voir la commande',
+              onClick: () => {
+                void handleSelectNotification(notif);
+              },
+            },
+          });
+        } else {
+          const cNotif = entry.item;
+          toast.notification({
+            id: `notif-campaign-${cNotif.uid}`,
+            icon: 'campaign',
+            title: cNotif.title,
+            description: cNotif.message,
+            action: {
+              label: 'Consulter',
+              onClick: () => {
+                void handleSelectCampaignNotification(cNotif);
+              },
+            },
+          });
+        }
+      }
+
+      const remainingCount = newlyArrived.length - toDisplay.length;
+      if (remainingCount > 0) {
+        toast.notification({
+          id: 'notif-summary-batch',
+          title: `+${remainingCount} autre${remainingCount > 1 ? 's' : ''} notification${remainingCount > 1 ? 's' : ''}`,
+          description: 'Ouvrez la cloche de notifications pour tout consulter.',
+        });
+      }
+    },
+    [user?.id, handleSelectNotification, handleSelectCampaignNotification]
+  );
 
   const loadNotifications = React.useCallback(async () => {
+    if (!user?.id) return;
+    const seq = ++requestSeqRef.current;
+
     const [pickupRes, campaignRes] = await Promise.allSettled([
       getCustomerPickupNotifications(),
       getUserCampaignNotifications(),
     ]);
-    if (pickupRes.status === 'fulfilled') {
-      setNotifications(pickupRes.value);
+
+    if (requestSeqRef.current !== seq) return;
+
+    const fetchedPickup = pickupRes.status === 'fulfilled' ? pickupRes.value : null;
+    const fetchedCampaigns = campaignRes.status === 'fulfilled' ? campaignRes.value : null;
+
+    if (fetchedPickup) {
+      setNotifications(fetchedPickup);
     }
-    if (campaignRes.status === 'fulfilled') {
-      setCampaignNotifications(campaignRes.value);
+    if (fetchedCampaigns) {
+      setCampaignNotifications(fetchedCampaigns);
     }
-  }, []);
+    if (fetchedPickup || fetchedCampaigns) {
+      notifyNewItems(fetchedPickup, fetchedCampaigns);
+    }
+  }, [user?.id, notifyNewItems]);
 
   React.useEffect(() => {
+    if (!user?.id) return;
     void loadNotifications();
     const interval = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void loadNotifications();
-    }, 45000);
-    return () => window.clearInterval(interval);
-  }, [loadNotifications]);
+    }, POLL_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void loadNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [user?.id, loadNotifications]);
 
   const unreadCount = React.useMemo(
     () =>
@@ -70,48 +329,35 @@ export function NotificationBellDropdown() {
     [notifications, campaignNotifications]
   );
 
-  const handleSelectNotification = async (notif: OrderPickupNotificationResponse) => {
-    if (!notif.read) {
-      setNotifications((prev) =>
-        prev.map((item) => (item.uid === notif.uid ? { ...item, read: true } : item))
-      );
-      try {
-        await markPickupNotificationRead(notif.uid);
-      } catch {
-        // Proceed with navigation even if read flag update fails
-      }
-    }
-    window.location.href = ROUTES.orderConfirmation.detail(notif.orderReference);
-  };
-
-  const handleSelectCampaignNotification = async (notif: UserCampaignNotification) => {
-    setSelectedCampaignNotif(notif);
-    if (!notif.read) {
-      setCampaignNotifications((prev) =>
-        prev.map((item) => (item.uid === notif.uid ? { ...item, read: true } : item))
-      );
-      try {
-        await markCampaignNotificationRead(notif.uid);
-      } catch {
-        // Silent fallback
-      }
-    }
-  };
-
   const handleMarkAllRead = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (isMarkingAll || unreadCount === 0) return;
     try {
       setIsMarkingAll(true);
-      await Promise.allSettled([
+      const [pickupResult, campaignResult] = await Promise.allSettled([
         markAllPickupNotificationsRead(),
         markAllCampaignNotificationsRead(),
       ]);
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-      setCampaignNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      const pickupOk = pickupResult.status === 'fulfilled';
+      const campaignOk = campaignResult.status === 'fulfilled';
+
+      if (pickupOk) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      }
+      if (campaignOk) {
+        setCampaignNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      }
+
+      if (pickupOk && campaignOk) {
+        toast.success('Toutes les notifications ont été marquées comme lues.');
+      } else if (pickupOk || campaignOk) {
+        toast.warning("Certaines notifications n'ont pas pu être marquées comme lues.");
+      } else {
+        toast.error('Impossible de marquer les notifications comme lues.');
+      }
     } catch {
-      // Ignore transient error
+      toast.error('Impossible de marquer les notifications comme lues.');
     } finally {
       setIsMarkingAll(false);
     }
@@ -132,8 +378,8 @@ export function NotificationBellDropdown() {
               className="relative cursor-pointer"
               aria-label={
                 unreadCount > 0
-                  ? `Notifications de retrait (${unreadCount} non lue${unreadCount > 1 ? 's' : ''})`
-                  : 'Notifications de retrait'
+                  ? `Notifications (${unreadCount} non lue${unreadCount > 1 ? 's' : ''})`
+                  : 'Notifications'
               }
             />
           }

@@ -18,6 +18,7 @@ import { PasswordInput } from './PasswordInput';
 import { registerZodSchema, calculateAge, type RegisterFormData } from '@/lib/validation/register';
 import { registerUser, loginUser } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { toast } from '@/lib/toast';
 import { ROUTES } from '@/config/routes';
 import type { Store } from '@/types/store';
 import type { UserResponse } from '@/types/user';
@@ -27,13 +28,13 @@ import {
   MapPin,
   IdCard,
   Loader2,
-  AlertCircle,
   CheckCircle2,
   Store as StoreIcon,
   LogIn,
   Smartphone,
   CreditCard,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface RegisterFormProps {
   initialStores?: Store[];
@@ -46,7 +47,6 @@ export function RegisterForm({ initialStores = [] }: RegisterFormProps) {
   React.useEffect(() => {
     setMounted(true);
   }, []);
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [registeredUser, setRegisteredUser] = React.useState<UserResponse | null>(null);
 
   const {
@@ -79,7 +79,6 @@ export function RegisterForm({ initialStores = [] }: RegisterFormProps) {
   const wantsPhysicalCardValue = watch('wantsPhysicalCard');
 
   const onSubmit = async (values: RegisterFormData) => {
-    setErrorMessage(null);
     try {
       const user = await registerUser({
         firstName: values.firstName,
@@ -98,16 +97,18 @@ export function RegisterForm({ initialStores = [] }: RegisterFormProps) {
       });
 
       setRegisteredUser(user);
+      toast.success(`Compte créé ! Bienvenue sur ShopLoc, ${user.firstName}.`);
     } catch (err: unknown) {
       if (err instanceof Error && err.message.includes('Email already in use')) {
-        setErrorMessage(
-          'Cette adresse email est déjà associée à un compte. Veuillez vous connecter ou utiliser un autre email.'
+        toast.error(
+          'Cette adresse email est déjà associée à un compte. Veuillez vous connecter ou utiliser un autre email.',
+          {
+            action: { label: 'Se connecter', href: ROUTES.login.path },
+          }
         );
       } else {
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : 'Une erreur inattendue est survenue lors de votre inscription.'
+        toast.error(
+          getErrorMessage(err, 'Une erreur inattendue est survenue lors de votre inscription.')
         );
       }
     }
@@ -284,23 +285,6 @@ export function RegisterForm({ initialStores = [] }: RegisterFormProps) {
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <CardContent className="space-y-6">
-          {errorMessage && (
-            <div className="flex items-center justify-between gap-2.5 p-3 rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-sm">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="size-4 shrink-0" />
-                <span>{errorMessage}</span>
-              </div>
-              {errorMessage.includes('déjà associée') && (
-                <a
-                  href={ROUTES.login.path}
-                  className="font-semibold underline hover:opacity-80 shrink-0 text-xs sm:text-sm"
-                >
-                  Se connecter
-                </a>
-              )}
-            </div>
-          )}
-
           {/* Section: Personal Info */}
           <div className="space-y-4">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b pb-1.5 flex items-center gap-1.5">

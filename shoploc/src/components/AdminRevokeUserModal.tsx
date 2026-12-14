@@ -13,17 +13,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  AlertCircle,
-  Ban,
-  Check,
-  Loader2,
-  Mail,
-  Search,
-  Store as StoreIcon,
-  Unlink,
-  Users,
-} from 'lucide-react';
+import { Ban, Check, Loader2, Mail, Search, Store as StoreIcon, Unlink, Users } from 'lucide-react';
+import { LoadErrorState } from '@/components/ui/load-error-state';
+import { toast } from '@/lib/toast';
+import { getErrorMessage } from '@/lib/errors';
 
 type StoreResolutionAction = 'REASSIGN' | 'REVOKE';
 
@@ -51,69 +44,71 @@ export function AdminRevokeUserModal({
   const [partnerSearch, setPartnerSearch] = React.useState('');
   const [reason, setReason] = React.useState('');
   const [isLoadingData, setIsLoadingData] = React.useState(false);
+  const [hasLoadError, setHasLoadError] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const loadSeqRef = React.useRef(0);
+
+  const loadContext = React.useCallback(async () => {
+    if (!user) return;
+    const seq = ++loadSeqRef.current;
+    setIsLoadingData(true);
+    setHasLoadError(false);
+
+    try {
+      const [allStores, partnerList] = await Promise.all([
+        getStores(false),
+        getPartners(undefined, 100),
+      ]);
+
+      if (loadSeqRef.current !== seq) return;
+
+      const userActiveStores = allStores.filter(
+        (store) => store.ownerUid === user.id && store.status !== 'REVOKED'
+      );
+      const availablePartners = partnerList.filter((partner) => partner.publicId !== user.id);
+
+      const defaultAction: StoreResolutionAction =
+        availablePartners.length > 0 ? 'REASSIGN' : 'REVOKE';
+      const initialResolutions: Record<string, StoreResolution> = {};
+      for (const store of userActiveStores) {
+        initialResolutions[store.uid] = {
+          action: defaultAction,
+          targetPartnerId: '',
+        };
+      }
+
+      setActiveStores(userActiveStores);
+      setPartners(availablePartners);
+      setResolutions(initialResolutions);
+    } catch (err) {
+      if (loadSeqRef.current !== seq) return;
+      setHasLoadError(true);
+      toast.fromError(err, 'Impossible de charger les commerces actifs de cet utilisateur.', {
+        id: 'admin-revoke-user-load-error',
+        action: { label: 'Réessayer', onClick: () => void loadContext() },
+      });
+    } finally {
+      if (loadSeqRef.current === seq) {
+        setIsLoadingData(false);
+      }
+    }
+  }, [user]);
 
   React.useEffect(() => {
     if (!open || !user) {
       return;
     }
 
-    let cancelled = false;
-    setError(null);
     setReason('');
     setPartnerSearch('');
     setResolutions({});
-    setIsLoadingData(true);
-
-    const loadContext = async () => {
-      try {
-        const [allStores, partnerList] = await Promise.all([
-          getStores(false),
-          getPartners(undefined, 100),
-        ]);
-
-        if (cancelled) return;
-
-        const userActiveStores = allStores.filter(
-          (store) => store.ownerUid === user.id && store.status !== 'REVOKED'
-        );
-        const availablePartners = partnerList.filter((partner) => partner.publicId !== user.id);
-
-        const defaultAction: StoreResolutionAction =
-          availablePartners.length > 0 ? 'REASSIGN' : 'REVOKE';
-        const initialResolutions: Record<string, StoreResolution> = {};
-        for (const store of userActiveStores) {
-          initialResolutions[store.uid] = {
-            action: defaultAction,
-            targetPartnerId: '',
-          };
-        }
-
-        setActiveStores(userActiveStores);
-        setPartners(availablePartners);
-        setResolutions(initialResolutions);
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Impossible de charger les commerces actifs de cet utilisateur.'
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoadingData(false);
-        }
-      }
-    };
-
-    loadContext();
+    setActiveStores([]);
+    void loadContext();
 
     return () => {
-      cancelled = true;
+      loadSeqRef.current += 1;
     };
-  }, [open, user]);
+  }, [open, user, loadContext]);
 
   const filteredPartners = React.useMemo(() => {
     const q = partnerSearch.trim().toLowerCase();
@@ -169,10 +164,9 @@ export function AdminRevokeUserModal({
   }, [activeStores, resolutions]);
 
   const handleConfirm = async () => {
-    if (!user || !allStoresResolved) return;
+    if (!user || hasLoadError || !allStoresResolved) return;
 
     setIsSubmitting(true);
-    setError(null);
 
     try {
       const summaryParts: string[] = [];
@@ -208,9 +202,7 @@ export function AdminRevokeUserModal({
       onSuccess(revokedUser, msg);
       onOpenChange(false);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Une erreur est survenue lors de la révocation.'
-      );
+      toast.error(getErrorMessage(err, 'Une erreur est survenue lors de la révocation.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -235,19 +227,19 @@ export function AdminRevokeUserModal({
           </DialogDescription>
         </DialogHeader>
 
-        {error && (
-          <div className="p-3 text-xs rounded-md bg-destructive/10 text-destructive border border-destructive/20 flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
         <div className="space-y-4 py-1 overflow-y-auto pr-1 flex-1">
           {isLoadingData ? (
             <div className="py-8 flex flex-col items-center justify-center gap-2 text-muted-foreground">
               <Loader2 className="size-5 animate-spin text-primary" />
               <span className="text-xs">Vérification des commerces actifs associés...</span>
             </div>
+          ) : hasLoadError ? (
+            <LoadErrorState
+              compact
+              title="Vérification des commerces impossible"
+              description="Impossible de vérifier les commerces rattachés à ce compte. La révocation est temporairement bloquée par sécurité."
+              onRetry={() => void loadContext()}
+            />
           ) : (
             <>
               {activeStores.length > 0 ? (
@@ -505,7 +497,7 @@ export function AdminRevokeUserModal({
             variant="destructive"
             size="sm"
             onClick={handleConfirm}
-            disabled={isLoadingData || isSubmitting || !allStoresResolved}
+            disabled={isLoadingData || hasLoadError || isSubmitting || !allStoresResolved}
             className="gap-1.5"
           >
             {isSubmitting ? (

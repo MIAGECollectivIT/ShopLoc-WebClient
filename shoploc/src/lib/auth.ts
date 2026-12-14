@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { ROUTES } from '@/config/routes';
+import { toast } from './toast';
 import type { AuthResponse, AuthUser, UserRole } from '@/types/user';
 
 export const TOKEN_STORAGE_KEY = 'shoploc_token';
@@ -242,6 +244,17 @@ export function clearAuthSession(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY);
   localStorage.removeItem(USER_STORAGE_KEY);
 
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith('shoploc_seen_notifications_')) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+
   if (typeof document !== 'undefined') {
     const isSecure =
       window.location.protocol === 'https:' ||
@@ -298,6 +311,11 @@ export function useAuth() {
           ) {
             // SSR session token was explicitly invalidated or revoked by the server
             clearAuthSession();
+            toast.warning('Votre session a expiré.', {
+              id: 'auth-session-expired',
+              description: 'Veuillez vous reconnecter pour continuer.',
+              action: { label: 'Se connecter', href: ROUTES.login.path },
+            });
           } else if (data && data.user) {
             setUser(data.user);
           }

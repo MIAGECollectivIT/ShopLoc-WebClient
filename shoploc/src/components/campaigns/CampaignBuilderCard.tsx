@@ -45,7 +45,9 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
-import { AlertCircle, CalendarClock, Loader2, Megaphone, Send, Users } from 'lucide-react';
+import { toast } from '@/lib/toast';
+import { CalendarClock, Loader2, Megaphone, Send, Users } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 export const DEFAULT_CAMPAIGN_HTML = `<h2 style="color:#0f172a;margin-top:0;">Bonjour {{firstName}} !</h2>
 <p style="color:#334155;line-height:1.6;">Découvrez nos dernières actualités et offres locales sur ShopLoc.</p>`;
@@ -95,7 +97,6 @@ export function CampaignBuilderCard({
 }: CampaignBuilderCardProps) {
   const [draft, setDraft] = React.useState<CampaignDraft>(initialDraft);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
-  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
   const [estimatedRecipients, setEstimatedRecipients] = React.useState<number | null>(null);
   const [isEstimating, setIsEstimating] = React.useState<boolean>(false);
@@ -107,7 +108,6 @@ export function CampaignBuilderCard({
   React.useEffect(() => {
     setDraft(initialDraft);
     setFieldErrors({});
-    setSubmitError(null);
   }, [initialDraft]);
 
   const updateField = <K extends keyof CampaignDraft>(key: K, value: CampaignDraft[K]) => {
@@ -141,6 +141,9 @@ export function CampaignBuilderCard({
         setEstimatedRecipients(count);
       } catch {
         setEstimatedRecipients(null);
+        toast.warning("Impossible d'estimer la taille de l'audience pour le moment.", {
+          id: 'campaign-audience-preview-error',
+        });
       } finally {
         setIsEstimating(false);
       }
@@ -175,18 +178,15 @@ export function CampaignBuilderCard({
       setPendingPayload(null);
       onCreated(created, data.sendNow);
     } catch (err: unknown) {
-      setSubmitError(
-        err instanceof Error ? err.message : 'Erreur lors de la création de la campagne.'
-      );
+      toast.error(getErrorMessage(err, 'Erreur lors de la création de la campagne.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
     setFieldErrors({});
-    setSubmitError(null);
 
     const parsed = createCampaignSchema.safeParse({
       ...draft,
@@ -233,13 +233,6 @@ export function CampaignBuilderCard({
           </CardHeader>
 
           <CardContent className="space-y-6">
-            {submitError && (
-              <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-                <AlertCircle className="size-4 shrink-0" />
-                <span>{submitError}</span>
-              </div>
-            )}
-
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="campaign-title">Titre interne de la campagne</Label>

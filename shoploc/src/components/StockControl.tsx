@@ -2,8 +2,10 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { updateProductStock } from '@/lib/api';
+import { toast } from '@/lib/toast';
 import type { Product } from '@/types/product';
-import { Minus, Plus, Loader2, AlertCircle } from 'lucide-react';
+import { Minus, Plus, Loader2 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface StockControlProps {
   product: Product;
@@ -21,7 +23,6 @@ export function StockControl({
   const [currentStock, setCurrentStock] = React.useState(product.stockQuantity);
   const [inputValue, setInputValue] = React.useState(String(product.stockQuantity));
   const [isUpdating, setIsUpdating] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
 
   const targetStoreUid = storeUid || product.storeUid;
 
@@ -34,7 +35,6 @@ export function StockControl({
     if (isUpdating) return;
     if (delta < 0 && currentStock <= 0) return;
 
-    setError(null);
     setIsUpdating(true);
     try {
       const updated = await updateProductStock(targetStoreUid, product.uid, {
@@ -44,8 +44,7 @@ export function StockControl({
       setInputValue(String(updated.stockQuantity));
       onStockUpdated?.(updated);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erreur stock');
-      setTimeout(() => setError(null), 3500);
+      toast.error(getErrorMessage(err, 'Erreur lors de la mise à jour du stock'));
     } finally {
       setIsUpdating(false);
     }
@@ -59,7 +58,6 @@ export function StockControl({
     }
     if (parsed === currentStock) return;
 
-    setError(null);
     setIsUpdating(true);
     try {
       const updated = await updateProductStock(targetStoreUid, product.uid, {
@@ -69,9 +67,8 @@ export function StockControl({
       setInputValue(String(updated.stockQuantity));
       onStockUpdated?.(updated);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erreur stock');
+      toast.error(getErrorMessage(err, 'Erreur lors de la mise à jour du stock'));
       setInputValue(String(currentStock));
-      setTimeout(() => setError(null), 3500);
     } finally {
       setIsUpdating(false);
     }
@@ -131,13 +128,6 @@ export function StockControl({
           <Plus className="size-3.5" />
         </Button>
       </div>
-
-      {error && (
-        <p className="text-[10px] text-destructive flex items-center gap-1 font-medium animate-in fade-in duration-200">
-          <AlertCircle className="size-3 shrink-0" />
-          <span className="truncate max-w-[150px]">{error}</span>
-        </p>
-      )}
     </div>
   );
 }

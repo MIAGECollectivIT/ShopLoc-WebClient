@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Camera, CameraOff, RefreshCw, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react';
 import { cn } from 'cn';
+import { toast } from '@/lib/toast';
+import { getErrorMessage } from '@/lib/errors';
 
 export interface ClientCameraScannerProps {
   onScanSuccess: (decodedCode: string) => void;
@@ -95,23 +97,25 @@ export function ClientCameraScanner({
         setIsScanning(true);
       } catch (err: unknown) {
         setIsScanning(false);
-        const errMessage = err instanceof Error ? err.message : String(err);
+        const errMessage = getErrorMessage(err, String(err));
+        let userMessage: string;
         if (
           errMessage.includes('Permission') ||
           errMessage.includes('NotAllowedError') ||
           errMessage.includes('denied')
         ) {
-          setCameraError(
-            "L'accès à la caméra a été refusé. Veuillez autoriser l'accès dans votre navigateur ou utiliser la saisie manuelle ci-dessous."
-          );
+          userMessage =
+            "L'accès à la caméra a été refusé. Veuillez autoriser l'accès dans votre navigateur ou utiliser la saisie manuelle ci-dessous.";
         } else if (
           errMessage.includes('NotFoundError') ||
           errMessage.includes('DevicesNotFoundError')
         ) {
-          setCameraError("Aucune caméra n'a été détectée sur votre terminal.");
+          userMessage = "Aucune caméra n'a été détectée sur votre terminal.";
         } else {
-          setCameraError("Impossible d'activer la caméra. Veuillez utiliser la saisie manuelle.");
+          userMessage = "Impossible d'activer la caméra. Veuillez utiliser la saisie manuelle.";
         }
+        setCameraError(userMessage);
+        toast.error(userMessage, { id: 'camera-scanner-error' });
       }
     },
     [facingMode, onScanSuccess, readerElementId, stopCameraStream]

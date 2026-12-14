@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { loyaltyRateSchema, calculateSimulatedPoints } from '@/lib/validation/loyalty';
 import { getStoreLoyaltyRate, updateStoreLoyaltyRate } from '@/lib/api';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import type { MerchantLoyaltyRate } from '@/types/loyalty';
 import {
   Coins,
@@ -20,12 +22,11 @@ import {
   Calculator,
   Save,
   RotateCcw,
-  CheckCircle2,
-  AlertTriangle,
   Loader2,
   TrendingUp,
   Info,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface MerchantLoyaltyRateCardProps {
   storeUid: string;
@@ -50,8 +51,6 @@ export function MerchantLoyaltyRateCard({
 
   // Submission & feedback
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
-  const [serverError, setServerError] = React.useState<string | null>(null);
 
   // Live simulator custom test amount
   const [testAmount, setTestAmount] = React.useState<string>('25');
@@ -66,8 +65,12 @@ export function MerchantLoyaltyRateCard({
       setEuroAmount(Number(data.euroAmount).toFixed(2));
       setPointsReward(String(data.pointsReward));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erreur lors du chargement du barème';
+      const msg = getErrorMessage(err, 'Erreur lors du chargement du barème');
       setLoadError(msg);
+      toast.error(msg, {
+        id: `merchant-loyalty-rate-load-${storeUid}`,
+        action: { label: 'Réessayer', onClick: () => void fetchRate() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -110,8 +113,6 @@ export function MerchantLoyaltyRateCard({
   // Submit handler
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
-    setSuccessMessage(null);
-    setServerError(null);
 
     if (!validateForm()) return;
 
@@ -126,16 +127,11 @@ export function MerchantLoyaltyRateCard({
       setInitialRate(updated);
       setEuroAmount(Number(updated.euroAmount).toFixed(2));
       setPointsReward(String(updated.pointsReward));
-      setSuccessMessage('Barème de fidélité enregistré et appliqué avec succès !');
+      toast.success('Barème de fidélité enregistré et appliqué avec succès !');
       onRateUpdated?.(updated);
-
-      // Auto-hide success message after 5 seconds
-      setTimeout(() => {
-        setSuccessMessage(null);
-      }, 5000);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Erreur lors de l'enregistrement du barème";
-      setServerError(msg);
+      const msg = getErrorMessage(err, "Erreur lors de l'enregistrement du barème");
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -146,8 +142,6 @@ export function MerchantLoyaltyRateCard({
     setEuroAmount('1.00');
     setPointsReward('1');
     setErrors({});
-    setSuccessMessage(null);
-    setServerError(null);
   };
 
   const hasChanges =
@@ -168,15 +162,7 @@ export function MerchantLoyaltyRateCard({
 
   if (loadError) {
     return (
-      <Card className="border-destructive/30 bg-destructive/5">
-        <CardContent className="py-8 flex flex-col items-center justify-center space-y-3 text-center">
-          <AlertTriangle className="size-8 text-destructive" />
-          <p className="text-sm font-medium text-destructive">{loadError}</p>
-          <Button variant="outline" size="sm" onClick={fetchRate} className="gap-1.5">
-            <RotateCcw className="size-4" /> Réessayer
-          </Button>
-        </CardContent>
-      </Card>
+      <LoadErrorState title="Impossible de charger le barème de fidélité" onRetry={fetchRate} />
     );
   }
 
@@ -216,22 +202,6 @@ export function MerchantLoyaltyRateCard({
 
         <form onSubmit={handleSubmit}>
           <CardContent className="space-y-6">
-            {/* Success notification */}
-            {successMessage && (
-              <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center gap-2.5 text-sm animate-in fade-in duration-200">
-                <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span>{successMessage}</span>
-              </div>
-            )}
-
-            {/* Server error notification */}
-            {serverError && (
-              <div className="p-3.5 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive flex items-center gap-2.5 text-sm animate-in fade-in duration-200">
-                <AlertTriangle className="size-5 shrink-0" />
-                <span>{serverError}</span>
-              </div>
-            )}
-
             {/* Informational banner */}
             <div className="p-3.5 rounded-lg bg-muted/60 border border-border/80 flex items-start gap-2.5 text-xs text-muted-foreground">
               <Info className="size-4 shrink-0 text-primary mt-0.5" />

@@ -18,6 +18,8 @@ import { VfpBadge } from '@/components/VfpBadge';
 import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
 import { useClientPaginatedList } from '@/hooks/useClientPaginatedList';
 import { getStoreGifts, deleteGift } from '@/lib/api';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { type LoyaltyGift, type GiftStockStatus, getGiftStockStatus } from '@/types/gift';
 import {
   Gift,
@@ -35,6 +37,7 @@ import {
   X,
   Crown,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface MerchantGiftsDashboardProps {
   storeUid: string;
@@ -62,12 +65,6 @@ export function MerchantGiftsDashboard({
   const [giftToDelete, setGiftToDelete] = React.useState<LoyaltyGift | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
-  // Notification message
-  const [feedback, setFeedback] = React.useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
-
   const fetchGifts = React.useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -75,11 +72,12 @@ export function MerchantGiftsDashboard({
       const items = await getStoreGifts(storeUid, true);
       setGifts(items);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de charger le catalogue des cadeaux fidélité.'
-      );
+      const msg = getErrorMessage(err, 'Impossible de charger le catalogue des cadeaux fidélité.');
+      setError(msg);
+      toast.error(msg, {
+        id: `merchant-gifts-load-error-${storeUid}`,
+        action: { label: 'Réessayer', onClick: () => void fetchGifts() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -88,13 +86,6 @@ export function MerchantGiftsDashboard({
   React.useEffect(() => {
     fetchGifts();
   }, [fetchGifts]);
-
-  const showNotification = (message: string, type: 'success' | 'error' = 'success') => {
-    setFeedback({ type, message });
-    setTimeout(() => {
-      setFeedback(null);
-    }, 4000);
-  };
 
   const handleOpenCreate = () => {
     setSelectedGift(null);
@@ -114,7 +105,7 @@ export function MerchantGiftsDashboard({
       }
       return [savedGift, ...prev];
     });
-    showNotification(
+    toast.success(
       selectedGift
         ? `Article cadeau "${savedGift.name}" mis à jour avec succès`
         : `Article cadeau "${savedGift.name}" créé avec succès`
@@ -123,7 +114,7 @@ export function MerchantGiftsDashboard({
 
   const handleStockUpdated = (updatedGift: LoyaltyGift) => {
     setGifts((prev) => prev.map((g) => (g.uid === updatedGift.uid ? updatedGift : g)));
-    showNotification(`Stock de "${updatedGift.name}" mis à jour (${updatedGift.stock} unités)`);
+    toast.success(`Stock de "${updatedGift.name}" mis à jour (${updatedGift.stock} unités)`);
   };
 
   const handleConfirmDelete = async () => {
@@ -132,10 +123,10 @@ export function MerchantGiftsDashboard({
     try {
       await deleteGift(storeUid, giftToDelete.uid);
       setGifts((prev) => prev.filter((g) => g.uid !== giftToDelete.uid));
-      showNotification(`Article cadeau "${giftToDelete.name}" supprimé`);
+      toast.success(`Article cadeau "${giftToDelete.name}" supprimé`);
       setGiftToDelete(null);
     } catch (err: unknown) {
-      showNotification(err instanceof Error ? err.message : 'Échec de la suppression', 'error');
+      toast.error(getErrorMessage(err, 'Échec de la suppression'));
     } finally {
       setIsDeleting(false);
     }
@@ -281,33 +272,6 @@ export function MerchantGiftsDashboard({
         </div>
       </div>
 
-      {/* Notification Feedback */}
-      {feedback && (
-        <div
-          className={`p-3.5 rounded-lg border text-xs sm:text-sm flex items-center justify-between ${
-            feedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-              : 'bg-destructive/10 border-destructive/20 text-destructive'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="size-4 shrink-0" />
-            ) : (
-              <AlertTriangle className="size-4 shrink-0" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-xs underline hover:opacity-80"
-          >
-            Fermer
-          </button>
-        </div>
-      )}
-
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-muted/40 p-3 rounded-xl border border-border">
         {/* Search */}
@@ -442,13 +406,7 @@ export function MerchantGiftsDashboard({
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-            <AlertTriangle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button variant="outline" size="sm" onClick={fetchGifts} className="gap-1.5">
-              <RefreshCw className="size-3.5" /> Réessayer
-            </Button>
-          </div>
+          <LoadErrorState title="Impossible de charger le catalogue cadeaux" onRetry={fetchGifts} />
         ) : gifts.length === 0 ? (
           /* Empty State: No gifts at all */
           <div className="p-12 text-center bg-card border border-dashed border-border rounded-xl space-y-4">

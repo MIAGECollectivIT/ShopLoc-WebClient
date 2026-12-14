@@ -40,15 +40,15 @@ import {
   RotateCcw,
   ExternalLink,
   X,
-  RefreshCw,
-  AlertCircle,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Edit,
   User,
   MoreHorizontal,
 } from 'lucide-react';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
+import { getErrorMessage } from '@/lib/errors';
 
 interface AdminStoresTabProps {
   initialStores?: StoreType[];
@@ -92,7 +92,6 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
   const [ownerFilter, setOwnerFilter] = React.useState<string>('ALL');
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [actionSuccessMessage, setActionSuccessMessage] = React.useState<string | null>(null);
 
   // Pagination state (Client-side, 10 items per page)
   const [currentPage, setCurrentPage] = React.useState(1);
@@ -163,9 +162,12 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
       const [data] = await Promise.all([getStores(true), loadPartners()]);
       setStores(data);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Impossible de récupérer la liste des commerces.'
-      );
+      const msg = getErrorMessage(err, 'Impossible de récupérer la liste des commerces.');
+      setError(msg);
+      toast.error(msg, {
+        id: 'admin-stores-load-error',
+        action: { label: 'Réessayer', onClick: () => void fetchStores() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -176,14 +178,6 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
       fetchStores();
     }
   }, [fetchStores, initialStores]);
-
-  // Success message auto-dismiss
-  React.useEffect(() => {
-    if (actionSuccessMessage) {
-      const timer = setTimeout(() => setActionSuccessMessage(null), 4000);
-      return () => clearTimeout(timer);
-    }
-  }, [actionSuccessMessage]);
 
   // Unique categories for filter dropdown
   const availableCategories = React.useMemo(() => {
@@ -277,13 +271,13 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
     setIsSubmittingRevoke(true);
     try {
       await revokeStore(storeUid);
-      setActionSuccessMessage(
+      toast.success(
         `Le commerce "${revokingStore.name}" a été révoqué avec succès du programme d'animation.`
       );
       setRevokingStore(null);
       await fetchStores();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erreur lors de la révocation du commerce.');
+      toast.error(getErrorMessage(err, 'Erreur lors de la révocation du commerce.'));
     } finally {
       setIsSubmittingRevoke(false);
     }
@@ -296,23 +290,6 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
 
   return (
     <div className="space-y-6">
-      {/* Toast Notification */}
-      {actionSuccessMessage && (
-        <div className="p-3.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-sm flex items-center justify-between animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0" />
-            <span>{actionSuccessMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActionSuccessMessage(null)}
-            className="text-emerald-700 dark:text-emerald-300 hover:opacity-75"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
-
       {/* Filter and Search Bar */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
         {/* Search Input */}
@@ -427,18 +404,13 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
         </div>
       </div>
 
-      {/* Error Banner with Retry */}
+      {/* Error State with Retry */}
       {error && (
-        <div className="p-4 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-sm flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="size-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => fetchStores()} className="h-8 gap-1.5">
-            <RefreshCw className="size-3.5" />
-            Réessayer
-          </Button>
-        </div>
+        <LoadErrorState
+          compact
+          title="Impossible de charger la liste des commerces"
+          onRetry={() => fetchStores()}
+        />
       )}
 
       {/* Loading Skeleton */}
@@ -775,10 +747,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
               mode="reactivate"
               initialStore={reactivatingStore}
               isDialog
-              onSuccess={(reactivatedStore) => {
-                setActionSuccessMessage(
-                  `Le commerce "${reactivatedStore.name}" a été réactivé avec succès et réaffecté au commerçant partenaire.`
-                );
+              onSuccess={() => {
                 setReactivatingStore(null);
                 fetchStores();
               }}
@@ -796,10 +765,7 @@ export function AdminStoresTab({ initialStores = [] }: AdminStoresTabProps) {
               mode="edit"
               initialStore={editingStore}
               isDialog
-              onSuccess={(updatedStore) => {
-                setActionSuccessMessage(
-                  `Le commerce "${updatedStore.name}" a été mis à jour avec succès.`
-                );
+              onSuccess={() => {
                 setEditingStore(null);
                 fetchStores();
               }}

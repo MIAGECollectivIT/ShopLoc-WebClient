@@ -17,6 +17,8 @@ import { ProductImage } from '@/components/ProductImage';
 import { CatalogPaginationBar } from '@/components/CatalogPaginationBar';
 import { useClientPaginatedList } from '@/hooks/useClientPaginatedList';
 import { getStoreProducts, deleteProduct } from '@/lib/api';
+import { toast } from '@/lib/toast';
+import { LoadErrorState } from '@/components/ui/load-error-state';
 import { type Product, type StockStatus, getStockStatus } from '@/types/product';
 import {
   PackagePlus,
@@ -33,6 +35,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
 
 interface MerchantCatalogDashboardProps {
   storeUid: string;
@@ -59,12 +62,6 @@ export function MerchantCatalogDashboard({
   const [productToDelete, setProductToDelete] = React.useState<Product | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
-  // Notification message
-  const [feedback, setFeedback] = React.useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
-
   const fetchCatalog = React.useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -72,9 +69,12 @@ export function MerchantCatalogDashboard({
       const items = await getStoreProducts(storeUid);
       setProducts(items);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : 'Impossible de charger les produits du magasin'
-      );
+      const msg = getErrorMessage(err, 'Impossible de charger les produits du magasin');
+      setError(msg);
+      toast.error(msg, {
+        id: `merchant-catalog-load-error-${storeUid}`,
+        action: { label: 'Réessayer', onClick: () => void fetchCatalog() },
+      });
     } finally {
       setIsLoading(false);
     }
@@ -84,17 +84,10 @@ export function MerchantCatalogDashboard({
     fetchCatalog();
   }, [fetchCatalog]);
 
-  const showNotification = (message: string, type: 'success' | 'error' = 'success') => {
-    setFeedback({ type, message });
-    setTimeout(() => {
-      setFeedback(null);
-    }, 4000);
-  };
-
   // Stock updated in StockControl
   const handleStockUpdated = (updated: Product) => {
     setProducts((prev) => prev.map((p) => (p.uid === updated.uid ? updated : p)));
-    showNotification(`Stock mis à jour pour "${updated.name}" (${updated.stockQuantity} ex.)`);
+    toast.success(`Stock mis à jour pour "${updated.name}" (${updated.stockQuantity} ex.)`);
   };
 
   // Product created or updated via ProductFormDialog
@@ -108,7 +101,7 @@ export function MerchantCatalogDashboard({
     });
     setIsFormOpen(false);
     setSelectedProduct(null);
-    showNotification(
+    toast.success(
       selectedProduct
         ? `Produit "${saved.name}" mis à jour avec succès`
         : `Produit "${saved.name}" ajouté au catalogue Click & Collect !`
@@ -122,10 +115,10 @@ export function MerchantCatalogDashboard({
     try {
       await deleteProduct(storeUid, productToDelete.uid);
       setProducts((prev) => prev.filter((p) => p.uid !== productToDelete.uid));
-      showNotification(`Produit "${productToDelete.name}" supprimé`);
+      toast.success(`Produit "${productToDelete.name}" supprimé`);
       setProductToDelete(null);
     } catch (err: unknown) {
-      showNotification(err instanceof Error ? err.message : 'Échec de la suppression', 'error');
+      toast.error(getErrorMessage(err, 'Échec de la suppression'));
     } finally {
       setIsDeleting(false);
     }
@@ -231,33 +224,6 @@ export function MerchantCatalogDashboard({
           </Button>
         </div>
       </div>
-
-      {/* Realtime Feedback Banner */}
-      {feedback && (
-        <div
-          className={`p-3 rounded-lg text-sm flex items-center justify-between transition-all duration-200 border ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-              : 'bg-destructive/10 text-destructive border-destructive/20'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            ) : (
-              <XCircle className="size-4 text-destructive shrink-0" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-muted-foreground hover:text-foreground text-xs"
-          >
-            <X className="size-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Metrics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -406,13 +372,10 @@ export function MerchantCatalogDashboard({
             ))}
           </div>
         ) : error ? (
-          <div className="p-8 text-center bg-card border border-destructive/20 rounded-xl space-y-3">
-            <AlertTriangle className="size-8 text-destructive mx-auto" />
-            <p className="text-sm font-medium text-destructive">{error}</p>
-            <Button variant="outline" size="sm" onClick={fetchCatalog}>
-              Réessayer
-            </Button>
-          </div>
+          <LoadErrorState
+            title="Impossible de charger le catalogue produits"
+            onRetry={fetchCatalog}
+          />
         ) : products.length === 0 ? (
           /* Empty State: No products at all */
           <div className="p-12 text-center bg-card border border-dashed border-border rounded-xl space-y-4">
