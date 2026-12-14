@@ -16,6 +16,7 @@ import { PhysicalSaleSuccessCard } from '@/components/PhysicalSaleSuccessCard';
 import { PhysicalGiftRedemptionView } from '@/components/PhysicalGiftRedemptionView';
 import { PhysicalGiftSuccessCard } from '@/components/PhysicalGiftSuccessCard';
 import { identifyCustomerByCardNumber } from '@/lib/api';
+import { clientCodeSchema } from '@/lib/validation/clientCode';
 import type { CustomerIdentificationResponse } from '@/types/user';
 import type { PhysicalSaleResponse } from '@/types/sales';
 import type { PhysicalGiftRedemptionResponse } from '@/types/gift';
@@ -57,16 +58,24 @@ export function MerchantLoyaltyScanner({
   const [isLoading, setIsLoading] = React.useState(Boolean(initialCode));
   const [apiError, setApiError] = React.useState<string | null>(null);
   const initialLookupTriggeredRef = React.useRef(false);
+  const isIdentifyingRef = React.useRef(false);
 
   const handleIdentifyCode = React.useCallback(async (rawCode: string) => {
-    const cleanCode = rawCode.trim().toUpperCase();
-    if (!cleanCode) return;
+    if (isIdentifyingRef.current) return;
 
+    const parsed = clientCodeSchema.safeParse(rawCode);
+    if (!parsed.success) {
+      setApiError(parsed.error.issues[0]?.message ?? 'Code client invalide.');
+      setIsLoading(false);
+      return;
+    }
+
+    isIdentifyingRef.current = true;
     setIsLoading(true);
     setApiError(null);
 
     try {
-      const customer = await identifyCustomerByCardNumber(cleanCode);
+      const customer = await identifyCustomerByCardNumber(parsed.data);
       setIdentifiedCustomer(customer);
       setCashierStep('customer');
     } catch (err: unknown) {
@@ -76,6 +85,7 @@ export function MerchantLoyaltyScanner({
           : "Erreur inattendue lors de l'identification du client.";
       setApiError(errorMessage);
     } finally {
+      isIdentifyingRef.current = false;
       setIsLoading(false);
     }
   }, []);

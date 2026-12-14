@@ -70,10 +70,11 @@ export function MerchantOrderPickupView({
   );
 
   const initialLookupTriggeredRef = React.useRef(false);
+  const isLookingUpRef = React.useRef(false);
 
   const handleLookup = React.useCallback(
     async (rawCode: string) => {
-      if (isLookingUp && matchedOrder) return;
+      if (isLookingUpRef.current) return;
       setFieldError(null);
       setError(null);
 
@@ -85,6 +86,7 @@ export function MerchantOrderPickupView({
       }
 
       try {
+        isLookingUpRef.current = true;
         setIsLookingUp(true);
         const found = await lookupMerchantOrderByPickupCode(storeUid, parsed.data.pickupCode);
         setMatchedOrder(found);
@@ -97,10 +99,11 @@ export function MerchantOrderPickupView({
           err instanceof Error ? err.message : 'Aucune commande prête trouvée pour ce code.'
         );
       } finally {
+        isLookingUpRef.current = false;
         setIsLookingUp(false);
       }
     },
-    [storeUid, isLookingUp, matchedOrder]
+    [storeUid]
   );
 
   React.useEffect(() => {

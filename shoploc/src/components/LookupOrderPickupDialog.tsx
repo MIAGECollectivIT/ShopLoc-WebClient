@@ -53,6 +53,7 @@ export function LookupOrderPickupDialog({
   const [fieldError, setFieldError] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [isLookingUp, setIsLookingUp] = React.useState(false);
+  const isBusyRef = React.useRef(false);
 
   const activeStoreUid = store?.uid ?? selectedStoreUid;
   const displayError = error ?? storesError;
@@ -64,11 +65,12 @@ export function LookupOrderPickupDialog({
     setFieldError(null);
     setError(null);
     setIsLookingUp(false);
+    isBusyRef.current = false;
   }, [open]);
 
   const handleLookup = React.useCallback(
     async (rawCode: string) => {
-      if (!activeStoreUid || isLookingUp) return;
+      if (!activeStoreUid || isBusyRef.current) return;
       setFieldError(null);
       setError(null);
 
@@ -79,13 +81,13 @@ export function LookupOrderPickupDialog({
       }
 
       try {
+        isBusyRef.current = true;
         setIsLookingUp(true);
         await lookupMerchantOrderByPickupCode(activeStoreUid, parsed.data.pickupCode);
         onOpenChange(false);
-        window.location.assign(
-          `${ROUTES.storePickup(activeStoreUid)}?code=${encodeURIComponent(parsed.data.pickupCode)}`
-        );
+        window.location.assign(ROUTES.storePickup(activeStoreUid, parsed.data.pickupCode));
       } catch (err: unknown) {
+        isBusyRef.current = false;
         setError(
           err instanceof Error ? err.message : 'Aucune commande prête trouvée pour ce code.'
         );
@@ -93,7 +95,7 @@ export function LookupOrderPickupDialog({
         setIsLookingUp(false);
       }
     },
-    [activeStoreUid, isLookingUp, onOpenChange]
+    [activeStoreUid, onOpenChange]
   );
 
   return (

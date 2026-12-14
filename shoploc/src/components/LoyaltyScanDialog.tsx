@@ -2,6 +2,7 @@ import * as React from 'react';
 import { ROUTES } from '@/config/routes';
 import { useMerchantStores } from '@/hooks/useMerchantStores';
 import { identifyCustomerByCardNumber } from '@/lib/api';
+import { clientCodeSchema } from '@/lib/validation/clientCode';
 import { ManualClientCodeForm } from '@/components/ManualClientCodeForm';
 const ClientCameraScanner = React.lazy(() =>
   import('@/components/ClientCameraScanner').then((m) => ({
@@ -44,29 +45,36 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
   const [mode, setMode] = React.useState<'camera' | 'manual'>('camera');
   const [isIdentifying, setIsIdentifying] = React.useState(false);
   const [scanError, setScanError] = React.useState<string | null>(null);
+  const isBusyRef = React.useRef(false);
 
   React.useEffect(() => {
     if (!open) return;
     setMode('camera');
     setIsIdentifying(false);
     setScanError(null);
+    isBusyRef.current = false;
   }, [open]);
 
   const handleIdentifyAndRedirect = React.useCallback(
     async (rawCode: string) => {
-      const cleanCode = rawCode.trim().toUpperCase();
-      if (!cleanCode || !selectedStore || isIdentifying) return;
+      if (!selectedStore || isBusyRef.current) return;
 
+      const parsed = clientCodeSchema.safeParse(rawCode);
+      if (!parsed.success) {
+        setScanError(parsed.error.issues[0]?.message ?? 'Code client invalide.');
+        return;
+      }
+
+      isBusyRef.current = true;
       setIsIdentifying(true);
       setScanError(null);
 
       try {
-        await identifyCustomerByCardNumber(cleanCode);
+        await identifyCustomerByCardNumber(parsed.data);
         onOpenChange(false);
-        window.location.assign(
-          `${ROUTES.storeScan(selectedStore.uid)}?code=${encodeURIComponent(cleanCode)}`
-        );
+        window.location.assign(ROUTES.storeScan(selectedStore.uid, parsed.data));
       } catch (err: unknown) {
+        isBusyRef.current = false;
         setScanError(
           err instanceof Error
             ? err.message
@@ -76,7 +84,7 @@ export function LoyaltyScanDialog({ open, onOpenChange }: LoyaltyScanDialogProps
         setIsIdentifying(false);
       }
     },
-    [selectedStore, isIdentifying, onOpenChange]
+    [selectedStore, onOpenChange]
   );
 
   const displayError = scanError ?? storesError;
