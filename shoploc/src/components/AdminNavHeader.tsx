@@ -1,10 +1,18 @@
 import { cn } from 'cn';
 import { ROUTES } from '@/config/routes';
 import { Button } from '@/components/ui/button';
-import { Users, Store, ShieldCheck, Settings, Megaphone } from 'lucide-react';
+import {
+  Users,
+  Store,
+  ShieldCheck,
+  Settings,
+  Megaphone,
+  TrendingUp,
+  BarChart3,
+} from 'lucide-react';
 
 interface AdminNavHeaderProps {
-  activeNav: 'users' | 'stores' | 'settings' | 'campaigns';
+  activeNav: 'users' | 'stores' | 'settings' | 'campaigns' | 'economic-impact' | 'decision-support';
 }
 
 export function AdminNavHeader({ activeNav }: AdminNavHeaderProps) {
@@ -94,6 +102,32 @@ export function AdminNavHeader({ activeNav }: AdminNavHeaderProps) {
         >
           <Megaphone className="size-4" />
           <span>Campagnes</span>
+        </a>
+
+        <a
+          href={ROUTES.adminEconomicImpact.path}
+          className={cn(
+            'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            activeNav === 'economic-impact'
+              ? 'bg-background text-foreground shadow-sm font-semibold'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <TrendingUp className="size-4" />
+          <span>Impact Économique</span>
+        </a>
+
+        <a
+          href={ROUTES.adminDecisionSupport.path}
+          className={cn(
+            'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            activeNav === 'decision-support'
+              ? 'bg-background text-foreground shadow-sm font-semibold'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <BarChart3 className="size-4" />
+          <span>Aide à la Décision</span>
         </a>
       </nav>
     </div>

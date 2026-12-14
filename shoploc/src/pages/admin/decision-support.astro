@@ -1,0 +1,25 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import PageContainer from '../../components/PageContainer.astro';
+import { AdminNavHeader } from '../../components/AdminNavHeader';
+import { AdminDecisionSupportDashboard } from '../../components/AdminDecisionSupportDashboard';
+import { BarChart3 } from 'lucide-react';
+---
+
+<Layout
+  title="Aide à la Décision - Administration ShopLoc"
+  description="Tableau de bord décisionnel : Click & Collect vs physique, produits phares, cadeaux plébiscités et classement commerçants."
+>
+  <PageContainer
+    title="Aide à la Décision Commerciale"
+    description="Suivez l'évolution Click & Collect vs ventes physiques, les tendances produits/cadeaux et les commerçants les plus contributeurs."
+    icon={BarChart3}
+  >
+    <div class="space-y-6">
+      <AdminNavHeader client:load activeNav="decision-support" />
+      <AdminDecisionSupportDashboard client:load />
+    </div>
+  </PageContainer>
+</Layout>
