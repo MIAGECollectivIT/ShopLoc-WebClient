@@ -162,7 +162,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // 3. Protect administrative API routes (ADMIN only, JSON 401/403)
-  if (pathname.startsWith('/api/admin')) {
+  // Note: /api/admin/forward-auth handles its own /login redirect for Traefik ForwardAuth
+  if (pathname.startsWith('/api/admin') && pathname !== '/api/admin/forward-auth') {
     if (!context.locals.user) {
       return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), {
         status: 401,

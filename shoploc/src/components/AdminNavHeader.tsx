@@ -9,7 +9,6 @@ import {
   Megaphone,
   TrendingUp,
   BarChart3,
-  Activity,
 } from 'lucide-react';
 
 interface AdminNavHeaderProps {
