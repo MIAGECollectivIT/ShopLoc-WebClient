@@ -12,14 +12,7 @@ import {
 } from 'lucide-react';
 
 interface AdminNavHeaderProps {
-  activeNav:
-    | 'users'
-    | 'stores'
-    | 'settings'
-    | 'campaigns'
-    | 'economic-impact'
-    | 'decision-support'
-    | 'monitoring';
+  activeNav: 'users' | 'stores' | 'settings' | 'campaigns' | 'economic-impact' | 'decision-support';
 }
 
 export function AdminNavHeader({ activeNav }: AdminNavHeaderProps) {
