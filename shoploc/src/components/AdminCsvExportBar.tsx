@@ -52,8 +52,9 @@ export function AdminCsvExportBar({ defaultFrom, defaultTo }: AdminCsvExportBarP
           <span>Export CSV (UTF-8) — Synthèse d&apos;audit</span>
         </CardTitle>
         <CardDescription className="text-xs">
-          Téléchargez la synthèse des ventes, les ventes par commerce et par jour, ou les données
-          usagers anonymisées sur la période sélectionnée.
+          Téléchargez la synthèse des ventes, les ventes par commerce et par jour, les transactions
+          brutes (1 ligne par commerce) ou les données usagers anonymisées sur la période
+          sélectionnée.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -71,6 +72,7 @@ export function AdminCsvExportBar({ defaultFrom, defaultTo }: AdminCsvExportBarP
               >
                 <option value="SALES">Données de ventes</option>
                 <option value="SHOPS">Données commerçants (par jour & boutique)</option>
+                <option value="TRANSACTIONS">Transactions brutes (1 ligne / commerce)</option>
                 <option value="USERS">Données usagers (anonymisées)</option>
               </select>
             </div>

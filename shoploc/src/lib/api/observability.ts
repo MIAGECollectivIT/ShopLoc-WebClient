@@ -161,7 +161,7 @@ export async function getAdminDecisionSupport(
   return (await response.json()) as AdminDecisionSupportResponse;
 }
 
-export type CsvExportType = 'SALES' | 'SHOPS' | 'USERS';
+export type CsvExportType = 'SALES' | 'SHOPS' | 'USERS' | 'TRANSACTIONS';
 export type CsvSeparator = ';' | ',';
 
 export interface AdminCsvExportParams {
