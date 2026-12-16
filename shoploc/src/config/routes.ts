@@ -15,6 +15,7 @@ import {
   Megaphone,
   TrendingUp,
   BarChart3,
+  Activity,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { LucideProps } from 'lucide-react';
@@ -143,6 +144,11 @@ export const ROUTES = {
     path: '/admin/decision-support',
     label: 'Aide à la Décision',
     icon: BarChart3,
+  },
+  adminMonitoring: {
+    path: '/admin/monitoring',
+    label: 'Santé Plateforme',
+    icon: Activity,
   },
 } as const;
 
