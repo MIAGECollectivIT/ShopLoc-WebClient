@@ -311,10 +311,12 @@ export function AdminMonitoringDashboard() {
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <Database className="size-4 text-primary" />
-            <span>État des Microservices ({data?.namespace ?? 'shoploc'})</span>
+            <span>
+              État des Microservices ({data?.namespace ?? 'shoploc'} · {windowRange})
+            </span>
           </CardTitle>
           <CardDescription>
-            Métriques RED, JVM Heap, pools PostgreSQL HikariCP et redémarrages K3s.
+            Métriques RED et redémarrages sur {windowRange} ; JVM Heap et pods prêts en temps réel.
           </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -323,12 +325,12 @@ export function AdminMonitoringDashboard() {
               <tr className="border-b text-muted-foreground text-left">
                 <th className="py-2 pr-4">Service</th>
                 <th className="py-2 px-3">Statut</th>
+                <th className="py-2 px-3">Pods</th>
                 <th className="py-2 px-3">RPS</th>
                 <th className="py-2 px-3">5xx (%)</th>
                 <th className="py-2 px-3">Latence p95</th>
                 <th className="py-2 px-3">JVM Heap</th>
-                <th className="py-2 px-3">HikariCP</th>
-                <th className="py-2 pl-3">Restarts</th>
+                <th className="py-2 pl-3">Restarts ({windowRange})</th>
               </tr>
             </thead>
             <tbody>
@@ -340,13 +342,11 @@ export function AdminMonitoringDashboard() {
                       {svc.up ? 'UP' : 'DOWN'}
                     </Badge>
                   </td>
+                  <td className="py-2.5 px-3">{svc.podsReady}</td>
                   <td className="py-2.5 px-3">{svc.rps} req/s</td>
                   <td className="py-2.5 px-3">{svc.errorRate5xx}%</td>
                   <td className="py-2.5 px-3">{svc.latencyP95Ms} ms</td>
                   <td className="py-2.5 px-3">{svc.jvmHeapPercent}%</td>
-                  <td className="py-2.5 px-3">
-                    {svc.hikariActive} act. / {svc.hikariPending} att.
-                  </td>
                   <td className="py-2.5 pl-3">{svc.restarts}</td>
                 </tr>
               ))}
