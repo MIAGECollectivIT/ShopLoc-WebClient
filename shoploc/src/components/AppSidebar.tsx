@@ -31,6 +31,7 @@ import {
   Bell,
   Shield,
   ShieldCheck,
+  Activity,
   HelpCircle,
   LogOut,
   Moon,
@@ -324,6 +325,12 @@ export function AppSidebar({ currentPath: _currentPath = '/' }: AppSidebarProps)
                       <SidebarMenuButton render={<a href={ROUTES.adminCampaigns.path} />}>
                         <Megaphone className="size-4 text-red-600 dark:text-red-400" />
                         <span className="font-medium text-foreground">Campagnes</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton render={<a href={ROUTES.adminMonitoring.path} />}>
+                        <Activity className="size-4 text-red-600 dark:text-red-400" />
+                        <span className="font-medium text-foreground">Santé Plateforme</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   </SidebarMenu>
