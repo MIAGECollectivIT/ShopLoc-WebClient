@@ -64,12 +64,17 @@ async function queryInstant(baseUrl: string, promql: string): Promise<PromVector
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { Accept: 'application/json' },
   });
-  if (!res.ok) return [];
+  if (!res.ok) {
+    throw new Error(`Prometheus HTTP ${res.status}`);
+  }
   const json = (await res.json()) as {
     status?: string;
     data?: { result?: PromVectorResult[] };
   };
-  return json.status === 'success' && Array.isArray(json.data?.result) ? json.data.result : [];
+  if (json.status !== 'success') {
+    throw new Error('Prometheus query failed');
+  }
+  return Array.isArray(json.data?.result) ? json.data.result : [];
 }
 
 async function queryRange(
@@ -89,12 +94,17 @@ async function queryRange(
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { Accept: 'application/json' },
   });
-  if (!res.ok) return [];
+  if (!res.ok) {
+    throw new Error(`Prometheus HTTP ${res.status}`);
+  }
   const json = (await res.json()) as {
     status?: string;
     data?: { result?: PromMatrixResult[] };
   };
-  return json.status === 'success' && Array.isArray(json.data?.result) ? json.data.result : [];
+  if (json.status !== 'success') {
+    throw new Error('Prometheus range query failed');
+  }
+  return Array.isArray(json.data?.result) ? json.data.result : [];
 }
 
 function toNumber(raw: string | undefined): number {
@@ -158,6 +168,7 @@ export async function getMonitoringSnapshot(
       nodeMemVec,
       nodeDiskVec,
       probesVec,
+      probeDurationVec,
       alertsVec,
       upVec,
       restartsVec,
@@ -181,10 +192,11 @@ export async function getMonitoringSnapshot(
         '(1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100'
       ),
       queryInstant(baseUrl, 'probe_success{job="blackbox-http"}'),
+      queryInstant(baseUrl, 'probe_duration_seconds{job="blackbox-http"} * 1000'),
       queryInstant(baseUrl, `ALERTS{alertstate="firing", namespace=~"${namespace}|"}`),
       queryInstant(
         baseUrl,
-        `max by (app) (up{job="shoploc-microservices", namespace="${namespace}"})`
+        `sum by (app) (up{job="shoploc-microservices", namespace="${namespace}"})`
       ),
       queryInstant(
         baseUrl,
@@ -234,11 +246,21 @@ export async function getMonitoringSnapshot(
       ),
     ]);
 
-    const probes: BlackboxProbeSummary[] = probesVec.map((item) => ({
-      target: item.metric.instance || 'unknown',
-      up: toNumber(item.value?.[1]) === 1,
-      latencyMs: 0,
-    }));
+    const probeLatencyMap = new Map<string, number>();
+    for (const item of probeDurationVec) {
+      if (item.metric.instance) {
+        probeLatencyMap.set(item.metric.instance, Number(toNumber(item.value?.[1]).toFixed(1)));
+      }
+    }
+
+    const probes: BlackboxProbeSummary[] = probesVec.map((item) => {
+      const target = item.metric.instance || 'unknown';
+      return {
+        target,
+        up: toNumber(item.value?.[1]) === 1,
+        latencyMs: probeLatencyMap.get(target) ?? 0,
+      };
+    });
 
     const alerts: ActiveAlertSummary[] = alertsVec.map((item) => ({
       name: item.metric.alertname || 'Alert',
@@ -273,8 +295,8 @@ export async function getMonitoringSnapshot(
       }
       return {
         name,
-        up: (upMap.get(name) ?? 0) === 1,
-        podsReady: upMap.get(name) ?? 0,
+        up: (upMap.get(name) ?? 0) >= 1,
+        podsReady: Math.round(upMap.get(name) ?? 0),
         restarts: Math.round(restarts),
         rps: Number(rps.toFixed(2)),
         errorRate5xx: rps > 0 ? Number(((err5xx / rps) * 100).toFixed(2)) : 0,

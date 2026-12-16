@@ -26,9 +26,17 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 
-function formatTimeLabel(iso: string): string {
+function formatTimeLabel(iso: string, windowRange: MonitoringWindow): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
+  if (windowRange === '24h' || windowRange === '7d') {
+    return d.toLocaleString('fr-FR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
   return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -60,9 +68,9 @@ export function AdminMonitoringDashboard() {
     () =>
       (data?.series ?? []).map((p) => ({
         ...p,
-        label: formatTimeLabel(p.timestamp),
+        label: formatTimeLabel(p.timestamp, windowRange),
       })),
-    [data]
+    [data, windowRange]
   );
 
   return (
@@ -103,6 +111,11 @@ export function AdminMonitoringDashboard() {
         </div>
 
         <div className="flex items-center gap-2">
+          {data?.collectedAt && (
+            <span className="text-[11px] text-muted-foreground hidden md:inline">
+              Maj : {formatTimeLabel(data.collectedAt, '1h')}
+            </span>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -192,6 +205,50 @@ export function AdminMonitoringDashboard() {
           </CardHeader>
         </Card>
       </div>
+
+      {/* Active Alerts & Blackbox Probes */}
+      {(data?.alerts.length ?? 0) > 0 && (
+        <Card className="border-destructive/40 bg-destructive/5">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-4" />
+              <span>Alertes Actives ({data?.alerts.length})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1.5 text-xs">
+            {data?.alerts.map((alert, idx) => (
+              <div key={`${alert.name}-${idx}`} className="flex items-center gap-2">
+                <Badge variant={alert.severity === 'critical' ? 'destructive' : 'secondary'}>
+                  {alert.severity}
+                </Badge>
+                <span className="font-medium">{alert.name}</span>
+                <span className="text-muted-foreground">— {alert.summary}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {(data?.probes.length ?? 0) > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {data?.probes.map((probe) => (
+            <Card key={probe.target}>
+              <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0">
+                <div>
+                  <CardDescription className="text-xs">Sonde HTTP (Blackbox)</CardDescription>
+                  <CardTitle className="text-sm font-medium mt-1">{probe.target}</CardTitle>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">{probe.latencyMs} ms</span>
+                  <Badge variant={probe.up ? 'default' : 'destructive'}>
+                    {probe.up ? 'UP' : 'DOWN'}
+                  </Badge>
+                </div>
+              </CardHeader>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {/* Time-Series Chart */}
       <Card>
