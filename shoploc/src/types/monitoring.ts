@@ -10,8 +10,6 @@ export interface ServiceMetricSummary {
   errorRate5xx: number;
   latencyP95Ms: number;
   jvmHeapPercent: number;
-  hikariActive: number;
-  hikariPending: number;
 }
 
 export interface BlackboxProbeSummary {

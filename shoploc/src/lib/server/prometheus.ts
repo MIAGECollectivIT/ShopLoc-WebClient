@@ -135,8 +135,6 @@ function buildEmptySnapshot(
       errorRate5xx: 0,
       latencyP95Ms: 0,
       jvmHeapPercent: 0,
-      hikariActive: 0,
-      hikariPending: 0,
     })),
     series: [],
   };
@@ -176,8 +174,6 @@ export async function getMonitoringSnapshot(
       err5xxVec,
       p95Vec,
       heapVec,
-      hikariActiveVec,
-      hikariPendingVec,
       cpuRange,
       memRange,
       p95Range,
@@ -200,28 +196,23 @@ export async function getMonitoringSnapshot(
       ),
       queryInstant(
         baseUrl,
-        `sum by (pod) (kube_pod_container_status_restarts_total{namespace="${namespace}"})`
+        `sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace="${namespace}"}[${window}]))`
       ),
       queryInstant(
         baseUrl,
-        `sum by (app) (rate(http_server_requests_seconds_count{namespace="${namespace}"}[5m]))`
+        `sum by (app) (rate(http_server_requests_seconds_count{namespace="${namespace}"}[${window}]))`
       ),
       queryInstant(
         baseUrl,
-        `sum by (app) (rate(http_server_requests_seconds_count{namespace="${namespace}", status=~"5.."}[5m]))`
+        `sum by (app) (rate(http_server_requests_seconds_count{namespace="${namespace}", status=~"5.."}[${window}]))`
       ),
       queryInstant(
         baseUrl,
-        `histogram_quantile(0.95, sum by (app, le) (rate(http_server_requests_seconds_bucket{namespace="${namespace}"}[5m]))) * 1000`
+        `histogram_quantile(0.95, sum by (app, le) (rate(http_server_requests_seconds_bucket{namespace="${namespace}"}[${window}]))) * 1000`
       ),
       queryInstant(
         baseUrl,
         `(sum by (app) (jvm_memory_used_bytes{namespace="${namespace}", area="heap"}) / clamp_min(sum by (app) (jvm_memory_max_bytes{namespace="${namespace}", area="heap"}), 1)) * 100`
-      ),
-      queryInstant(baseUrl, `sum by (app) (hikaricp_connections_active{namespace="${namespace}"})`),
-      queryInstant(
-        baseUrl,
-        `sum by (app) (hikaricp_connections_pending{namespace="${namespace}"})`
       ),
       queryRange(
         baseUrl,
@@ -281,8 +272,6 @@ export async function getMonitoringSnapshot(
     const errMap = mapByApp(err5xxVec);
     const p95Map = mapByApp(p95Vec);
     const heapMap = mapByApp(heapVec);
-    const hikariActMap = mapByApp(hikariActiveVec);
-    const hikariPenMap = mapByApp(hikariPendingVec);
 
     const services: ServiceMetricSummary[] = KNOWN_SERVICES.map((name) => {
       const rps = rpsMap.get(name) ?? 0;
@@ -302,8 +291,6 @@ export async function getMonitoringSnapshot(
         errorRate5xx: rps > 0 ? Number(((err5xx / rps) * 100).toFixed(2)) : 0,
         latencyP95Ms: Number((p95Map.get(name) ?? 0).toFixed(1)),
         jvmHeapPercent: Number((heapMap.get(name) ?? 0).toFixed(1)),
-        hikariActive: Math.round(hikariActMap.get(name) ?? 0),
-        hikariPending: Math.round(hikariPenMap.get(name) ?? 0),
       };
     });
 
