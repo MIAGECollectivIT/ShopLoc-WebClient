@@ -1,0 +1,25 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import PageContainer from '../../components/PageContainer.astro';
+import { AdminNavHeader } from '../../components/AdminNavHeader';
+import { AdminMonitoringDashboard } from '../../components/AdminMonitoringDashboard';
+import { Activity } from 'lucide-react';
+---
+
+<Layout
+  title="Santé Plateforme - Administration ShopLoc"
+  description="Supervision technique du cluster K3s, latences, disponibilité et ressources des microservices."
+>
+  <PageContainer
+    title="Santé Plateforme & Monitoring"
+    description="Supervisez la disponibilité, les latences, la JVM et les ressources des environnements Production et Développement."
+    icon={Activity}
+  >
+    <div class="space-y-6">
+      <AdminNavHeader client:load activeNav="monitoring" />
+      <AdminMonitoringDashboard client:load />
+    </div>
+  </PageContainer>
+</Layout>

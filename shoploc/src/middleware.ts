@@ -161,6 +161,22 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
+  // 3. Protect administrative API routes (ADMIN only, JSON 401/403)
+  if (pathname.startsWith('/api/admin')) {
+    if (!context.locals.user) {
+      return new Response(JSON.stringify({ error: 'UNAUTHORIZED' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, private' },
+      });
+    }
+    if (context.locals.user.role !== 'ADMIN') {
+      return new Response(JSON.stringify({ error: 'FORBIDDEN' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, private' },
+      });
+    }
+  }
+
   // 3. Protect administrative routes (ADMIN only)
   if (pathname.startsWith('/admin')) {
     if (!context.locals.user) {

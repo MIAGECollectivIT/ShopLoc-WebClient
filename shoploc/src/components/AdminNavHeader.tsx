@@ -9,10 +9,18 @@ import {
   Megaphone,
   TrendingUp,
   BarChart3,
+  Activity,
 } from 'lucide-react';
 
 interface AdminNavHeaderProps {
-  activeNav: 'users' | 'stores' | 'settings' | 'campaigns' | 'economic-impact' | 'decision-support';
+  activeNav:
+    | 'users'
+    | 'stores'
+    | 'settings'
+    | 'campaigns'
+    | 'economic-impact'
+    | 'decision-support'
+    | 'monitoring';
 }
 
 export function AdminNavHeader({ activeNav }: AdminNavHeaderProps) {
@@ -128,6 +136,19 @@ export function AdminNavHeader({ activeNav }: AdminNavHeaderProps) {
         >
           <BarChart3 className="size-4" />
           <span>Aide à la Décision</span>
+        </a>
+
+        <a
+          href={ROUTES.adminMonitoring.path}
+          className={cn(
+            'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+            activeNav === 'monitoring'
+              ? 'bg-background text-foreground shadow-sm font-semibold'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <Activity className="size-4" />
+          <span>Santé Plateforme</span>
         </a>
       </nav>
     </div>
